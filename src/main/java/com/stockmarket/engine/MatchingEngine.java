@@ -1,0 +1,248 @@
+package com.stockmarket.engine;
+
+import com.stockmarket.model.Account;
+import com.stockmarket.model.Order;
+import com.stockmarket.model.OrderType;
+import com.stockmarket.model.Side;
+import com.stockmarket.model.Trade;
+import com.stockmarket.util.Money;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * 撮合引擎（MatchingEngine）—— 整个系统的心脏。
+ *
+ * <p>严格按作业 4.2 的撮合算法实现：
+ * <pre>
+ * 对每一个提交的订单：
+ *   1. 校验账户是否有足够的现金 / 股票
+ *   2. 找到对侧队列（BUY 去找卖盘，SELL 去找买盘）
+ *   3. 当订单仍有剩余数量时：
+ *        a. 查看对侧最优订单
+ *        b. 若价格可撮合（买价 &gt;= 卖价）：
+ *             - 以对侧订单的价格执行成交     &lt;-- 核心规则，见下方 dealPrice
+ *             - 更新数量与账户余额
+ *             - 移除已完全成交的订单
+ *             - 生成成交记录
+ *        c. 否则停止撮合
+ *   4. 若仍有剩余且是限价单：加入己方队列（挂单）
+ *   5. 向所有智能体广播行情更新
+ * </pre>
+ *
+ * <p><b>核心规则：成交价取「被动方」（先挂在订单簿里的那一方）的报价。</b>
+ * 例如卖盘挂着 175.50，此时来了一笔「176.20 买 200 股」的订单，
+ * 成交价是 <b>175.50</b>，不是 176.20。买方主动出高价，系统就用对方的
+ * 报价奖励他——这是连续竞价公平性的基础。
+ *
+ * <p><b>线程安全：</b>按作业 4.4 要求，{@code submitOrder} 声明为
+ * {@code synchronized}，保证同一时刻只有一个线程能修改订单簿，
+ * 避免并发下出现「同一笔卖单被两个买家同时吃掉」这类严重错误。
+ *
+ * <p>引擎内部持有：每只股票一个 {@link OrderBook}、所有 {@link Account}、
+ * 以及一份完整的成交流水 {@code tradeLog}。
+ */
+public class MatchingEngine {
+
+    /** 股票代码 -> 该股票的订单簿 */
+    private final Map<String, OrderBook> books = new LinkedHashMap<>();
+
+    /** 账户标识 -> 账户 */
+    private final Map<String, Account> accounts = new LinkedHashMap<>();
+
+    /** 全部成交流水，按发生顺序追加 */
+    private final List<Trade> tradeLog = new ArrayList<>();
+
+    /** 订单编号分配器 */
+    private long nextOrderId = 1L;
+
+    /** 时间序号分配器：保证先提交的订单序号更小 */
+    private long nextSequence = 1L;
+
+    /** 成交序号分配器 */
+    private long nextTradeSequence = 1L;
+
+    /**
+     * 创建撮合引擎，并为每只股票初始化一个<b>独立</b>的订单簿。
+     *
+     * @param symbols 股票代码集合，例如 ["AAPL", "GOOGL", "TSLA"]
+     */
+    public MatchingEngine(Collection<String> symbols) {
+        if (symbols == null || symbols.isEmpty()) {
+            throw new IllegalArgumentException("至少需要一只股票");
+        }
+        for (String symbol : symbols) {
+            books.put(symbol, new OrderBook(symbol));
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 注册与查询
+    // ------------------------------------------------------------------
+
+    /** 注册一个智能体账户 */
+    public void registerAccount(Account account) {
+        accounts.put(account.getOwnerId(), account);
+    }
+
+    public Account getAccount(String ownerId) {
+        return accounts.get(ownerId);
+    }
+
+    public OrderBook getBook(String symbol) {
+        return books.get(symbol);
+    }
+
+    public Set<String> getSymbols() {
+        return Collections.unmodifiableSet(books.keySet());
+    }
+
+    /** 全部成交流水（只读视图） */
+    public List<Trade> getTradeLog() {
+        return Collections.unmodifiableList(tradeLog);
+    }
+
+    public int getTradeCount() {
+        return tradeLog.size();
+    }
+
+    // ------------------------------------------------------------------
+    // 核心：提交订单并撮合
+    // ------------------------------------------------------------------
+
+    /** 提交一张限价单（最常用的重载，省去写 OrderType.LIMIT） */
+    public SubmitResult submitOrder(String ownerId, String symbol, Side side,
+                                    BigDecimal price, int quantity) {
+        return submitOrder(ownerId, symbol, side, OrderType.LIMIT, price, quantity);
+    }
+
+    /**
+     * 提交订单并立即尝试撮合。整个过程在同一个锁内完成，保证原子性。
+     *
+     * @return 撮合结果（订单最终状态 + 本次新产生的成交列表）
+     * @throws IllegalArgumentException 账户或股票代码不存在
+     * @throws IllegalStateException    资金不足或持仓不足（步骤 1 的校验）
+     */
+    public synchronized SubmitResult submitOrder(String ownerId, String symbol, Side side,
+                                                 OrderType type, BigDecimal price, int quantity) {
+        Account account = accounts.get(ownerId);
+        if (account == null) {
+            throw new IllegalArgumentException("账户不存在：" + ownerId);
+        }
+        OrderBook book = books.get(symbol);
+        if (book == null) {
+            throw new IllegalArgumentException("股票代码不存在：" + symbol);
+        }
+        if (type != OrderType.LIMIT) {
+            throw new UnsupportedOperationException("当前阶段仅支持限价单（LIMIT），市价单属于进阶功能");
+        }
+
+        // 分配编号与时间序号。因为整个方法被 synchronized 保护，
+        // 所以序号一定和订单到达顺序严格一致，「时间优先」才有意义。
+        Order incoming = new Order(nextOrderId++, ownerId, symbol, side, type,
+                price, quantity, nextSequence++);
+
+        // ---------- 步骤 1：校验资金 / 持仓 ----------
+        checkFunds(account, incoming);
+
+        List<Trade> trades = new ArrayList<>();
+        Side opposite = side.opposite();
+
+        // ---------- 步骤 2 与 3：找到对侧队列，循环撮合 ----------
+        while (incoming.getRemaining() > 0) {
+            Order resting = book.peekBest(opposite);      // 3.a 对侧最优订单
+            if (resting == null) {
+                break;                                    // 对侧已无订单
+            }
+            if (!canMatch(incoming, resting)) {
+                break;                                    // 3.c 价格不满足，停止撮合
+            }
+
+            int tradedQuantity = Math.min(incoming.getRemaining(), resting.getRemaining());
+            BigDecimal dealPrice = resting.getPrice();    // ★ 3.b 以被动方的价格成交
+
+            // 3.b 更新数量与账户余额
+            Account buyer = (side == Side.BUY) ? account : accounts.get(resting.getOwnerId());
+            Account seller = (side == Side.BUY) ? accounts.get(resting.getOwnerId()) : account;
+            settle(buyer, seller, symbol, dealPrice, tradedQuantity);
+
+            incoming.fill(tradedQuantity);
+            resting.fill(tradedQuantity);
+
+            // 3.b 移除已完全成交的订单
+            if (resting.isFilled()) {
+                book.remove(resting);
+            }
+
+            // 3.b 生成成交记录
+            Trade trade = new Trade(
+                    nextTradeSequence++, symbol,
+                    side == Side.BUY ? incoming.getId() : resting.getId(),
+                    side == Side.BUY ? resting.getId() : incoming.getId(),
+                    buyer.getOwnerId(), seller.getOwnerId(),
+                    dealPrice, tradedQuantity);
+            trades.add(trade);
+            tradeLog.add(trade);
+        }
+
+        // ---------- 步骤 4：仍有剩余的限价单，挂进己方队列 ----------
+        if (incoming.getRemaining() > 0) {
+            book.add(incoming);
+        }
+
+        // ---------- 步骤 5：广播行情更新 ----------
+        // 接入 JavaFX 后，这里会通过监听器把最新价、深度推送给所有智能体；
+        // 当前阶段先由调用方通过返回值获取。
+        return new SubmitResult(incoming, trades);
+    }
+
+    // ------------------------------------------------------------------
+    // 内部辅助方法
+    // ------------------------------------------------------------------
+
+    /** 步骤 1：买入校验现金是否够（按限价估算上限），卖出校验持仓是否够 */
+    private void checkFunds(Account account, Order order) {
+        if (order.getSide() == Side.BUY) {
+            BigDecimal required = order.getPrice().multiply(BigDecimal.valueOf(order.getQuantity()));
+            if (account.getCash().compareTo(required) < 0) {
+                throw new IllegalStateException(
+                        "账户 " + account.getOwnerId() + " 余额不足：本单最多需要 "
+                                + Money.fmt(required) + "，可用现金 " + Money.fmt(account.getCash()));
+            }
+        } else {
+            int held = account.getPosition(order.getSymbol());
+            if (held < order.getQuantity()) {
+                throw new IllegalStateException(
+                        "账户 " + account.getOwnerId() + " 持仓不足：要卖 " + order.getSymbol()
+                                + " " + order.getQuantity() + " 股，实际持有 " + held + " 股");
+            }
+        }
+    }
+
+    /**
+     * 判断新订单与对侧订单的价格是否可撮合。
+     * 买单：买价 &gt;= 卖价； 卖单：卖价 &lt;= 买价。
+     * 注意用 {@code compareTo} 而不是 {@code ==}，因为 BigDecimal 是对象，
+     * {@code ==} 比较的是引用地址，不是数值。
+     */
+    private boolean canMatch(Order incoming, Order resting) {
+        int cmp = incoming.getPrice().compareTo(resting.getPrice());
+        return incoming.getSide() == Side.BUY ? cmp >= 0 : cmp <= 0;
+    }
+
+    /** 资金与持仓的划转：买方付钱拿股票，卖方给股票收钱 */
+    private void settle(Account buyer, Account seller, String symbol,
+                        BigDecimal price, int quantity) {
+        BigDecimal amount = price.multiply(BigDecimal.valueOf(quantity));
+        buyer.withdraw(amount);
+        seller.deposit(amount);
+        buyer.addPosition(symbol, quantity);
+        seller.reducePosition(symbol, quantity);
+    }
+}
