@@ -5,6 +5,7 @@ import com.stockmarket.engine.SubmitResult;
 import com.stockmarket.model.Account;
 import com.stockmarket.model.Side;
 import com.stockmarket.model.Trade;
+import com.stockmarket.util.Config;
 import com.stockmarket.util.Money;
 
 import java.io.FileDescriptor;
@@ -16,32 +17,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 系统演示入口（命令行版）。
- *
- * <p>这个类的作用是「把撮合引擎跑给老师看」：构造一个小型市场，
- * 依次下单，并把订单簿变化、成交明细、账户结算、异常校验全部打印出来。
- *
- * <p>运行方式：
- * <ul>
- *   <li>在 IDEA 里直接点 main 方法左边的绿色三角；</li>
- *   <li>或者命令行 {@code mvn -q exec:java}（需配置插件），
- *       或先 {@code mvn package} 再 {@code java -jar target/stock-sim-0.1.0-SNAPSHOT.jar}。</li>
- * </ul>
- *
- * <p><b>场景设计：</b>3 只股票、3 个智能体。为了演示撮合，
- * 假设「开盘前」Alice 和 Bob 已经有底仓（按开盘价建仓），
- * 这样他们的「初始权益」口径才是完整的（现金 + 持仓市值）。
- */
+
 public class MarketSimulation {
 
-    /** 股票初始价格（对应作业 config.properties 里的 AAPL / GOOGL / TSLA） */
+    /** 股票与初始价格：从 config.properties 读取，不再写死在代码里（作业 6.1 要求） */
     private static final Map<String, String> INITIAL_PRICES = new LinkedHashMap<>();
 
     static {
-        INITIAL_PRICES.put("AAPL", "175.50");
-        INITIAL_PRICES.put("GOOGL", "141.80");
-        INITIAL_PRICES.put("TSLA", "245.30");
+        for (String symbol : Config.stockSymbols()) {
+            INITIAL_PRICES.put(symbol, Config.initialPrice(symbol).toPlainString());
+        }
     }
 
     /** 简写：把字符串快速转成 BigDecimal */
