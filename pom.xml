@@ -17,6 +17,8 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <junit.version>5.10.2</junit.version>
+        <!-- PlantUML：把 docs/uml 下的 .puml 文本渲染成 UML 图片 -->
+        <plantuml.version>1.2025.4</plantuml.version>
     </properties>
 
     <dependencies>
@@ -26,6 +28,14 @@
             <artifactId>junit-jupiter</artifactId>
             <version>${junit.version}</version>
             <scope>test</scope>
+        </dependency>
+
+        <!-- 只在生成设计图时用到（com.stockmarket.tools.DiagramGenerator），
+             业务代码不依赖它。普通编译时没有它也不影响撮合引擎运行。 -->
+        <dependency>
+            <groupId>net.sourceforge.plantuml</groupId>
+            <artifactId>plantuml</artifactId>
+            <version>${plantuml.version}</version>
         </dependency>
     </dependencies>
 

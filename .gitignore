@@ -37,3 +37,5 @@ build/
 
 ### Mac OS ###
 .DS_Store
+### PlantUML 渲染工具（本地用，不进仓库）
+docs/uml/tools/
