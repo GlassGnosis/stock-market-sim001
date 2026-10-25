@@ -18,16 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * 撮合引擎单元测试（JUnit 5）。
- *
- * <p>这些测试用例把「撮合规则」用代码固化下来：只要规则被改坏，
- * 测试就会红。这也是作业里「核心引擎阶段」要求的交付物之一
- * （MatchingEngine + 单元测试）。
- *
- * <p>测试方法名用英文（Java 标识符惯例），中文说明放在
- * {@code @DisplayName} 里，运行报告读起来一目了然。
- */
+
 class MatchingEngineTest {
 
     private static final String SYMBOL = "AAPL";

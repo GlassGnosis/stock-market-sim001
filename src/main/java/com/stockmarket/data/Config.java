@@ -39,7 +39,8 @@ public final class Config {
 
             if (raw == null) {
                 throw new IllegalStateException(
-                        "找不到 config.properties，请确认它在 src/main/resources 目录下");
+                        "找不到 config.properties。它必须出现在类路径（target/classes）上，"
+                                + "IDEA 里执行「构建 → 重新构建项目」会把 src/main/resources 复制过去");
             }
 
             // 用 InputStreamReader 指定 UTF-8，避免中文注释/中文值乱码。

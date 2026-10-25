@@ -16,6 +16,8 @@ if not exist target\junit-console.jar (
 dir /s /b src\main\java\*.java > target\sources.txt
 javac --release 17 -encoding UTF-8 -cp "target\junit-console.jar;docs\uml\tools\plantuml.jar" -d target\classes @target\sources.txt
 if errorlevel 1 goto fail
+rem 配置文件也要进 target\classes，否则 Config 在类路径上找不到它
+xcopy src\main\resources\config.properties target\classes\ /Y >nul
 echo       OK
 
 echo [2/3] Compiling test sources ...
