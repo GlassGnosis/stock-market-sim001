@@ -82,6 +82,7 @@ public class ConsoleView {
         demoTwoSweepMultipleLevels();
         showIndependentBooks();
         showValidation();
+        showTradeLedger();
         settleAndReport();
         System.out.println();
         System.out.println("演示结束。");
@@ -297,11 +298,80 @@ public class ConsoleView {
     }
 
     // ==================================================================
-    // 八、收盘结算
+    // 八、成交明细（这一次运行到底成交了什么）
+    // ==================================================================
+
+    /**
+     * 打印本次运行产生的全部成交。
+     *
+     * <p>数据直接从业务层 {@code MatchingEngine.getTradeLog()} 取——引擎自己留了一份
+     * 按发生顺序追加的审计副本。表示层只负责排版，不做任何筛选或计算。
+     */
+    private void showTradeLedger() {
+        List<Trade> trades = engine.getTradeLog();
+
+        section("八", "成交明细：本次运行一共成交 " + trades.size() + " 笔");
+
+        if (trades.isEmpty()) {
+            System.out.println("  本次运行没有产生任何成交。");
+            return;
+        }
+
+        System.out.println("  " + pad("序号", 8) + pad("股票", 8) + pad("成交价", 10)
+                + pad("数量(股)", 10) + pad("成交金额", 14)
+                + pad("买方", 14) + "卖方");
+        System.out.println("  " + repeat('-', 78));
+
+        int totalQty = 0;
+        BigDecimal totalAmount = BigDecimal.ZERO;
+        // 按股票累计，用于下面的小计
+        Map<String, BigDecimal> amountBySymbol = new LinkedHashMap<>();
+        Map<String, Integer> qtyBySymbol = new LinkedHashMap<>();
+        Map<String, Integer> countBySymbol = new LinkedHashMap<>();
+
+        for (Trade trade : trades) {
+            totalQty += trade.getQuantity();
+            totalAmount = totalAmount.add(trade.amount());
+            amountBySymbol.merge(trade.getSymbol(), trade.amount(), BigDecimal::add);
+            qtyBySymbol.merge(trade.getSymbol(), trade.getQuantity(), Integer::sum);
+            countBySymbol.merge(trade.getSymbol(), 1, Integer::sum);
+
+            System.out.println("  " + pad("#" + trade.getSequence(), 8)
+                    + pad(trade.getSymbol(), 8)
+                    + pad(Money.fmt(trade.getPrice()), 10)
+                    + pad(String.valueOf(trade.getQuantity()), 10)
+                    + pad(Money.fmt(trade.amount()), 14)
+                    + pad(trade.getBuyerId(), 14)
+                    + trade.getSellerId());
+        }
+
+        System.out.println("  " + repeat('-', 78));
+        System.out.println("  合计：" + trades.size() + " 笔，"
+                + totalQty + " 股，成交金额 " + Money.fmt(totalAmount));
+
+        System.out.println();
+        System.out.println("  按股票汇总：");
+        for (String symbol : countBySymbol.keySet()) {
+            int qty = qtyBySymbol.get(symbol);
+            BigDecimal amount = amountBySymbol.get(symbol);
+            BigDecimal avg = amount.divide(BigDecimal.valueOf(qty), 2, java.math.RoundingMode.HALF_UP);
+            System.out.println("      " + pad(symbol, 8)
+                    + countBySymbol.get(symbol) + " 笔   "
+                    + qty + " 股   金额 " + Money.fmt(amount)
+                    + "   均价 " + Money.fmt(avg));
+        }
+
+        System.out.println();
+        System.out.println("  ※ 这份明细就是数据层 trades.csv 里的内容（" + recorder.size()
+                + " 行），控制台看到的和落盘的完全一致。");
+    }
+
+    // ==================================================================
+    // 九、收盘结算
     // ==================================================================
 
     private void settleAndReport() {
-        section("八", "收盘结算：绩效统计、排名与 CSV 落盘");
+        section("九", "收盘结算：绩效统计、排名与 CSV 落盘");
 
         Map<String, BigDecimal> lastPrices = latestPrices();
         System.out.println("  各股票最新价（取行情广播记录的最后一笔成交价）：" + lastPrices);
@@ -413,6 +483,38 @@ public class ConsoleView {
 
     private static BigDecimal d(String value) {
         return new BigDecimal(value);
+    }
+
+    /**
+     * 按「显示宽度」右侧补空格。
+     *
+     * <p>中文在控制台占 2 个字符位置，英文占 1 个。直接用 {@code String.format("%-14s")}
+     * 会按字符个数补齐，中英混排的表格就会歪掉，所以这里自己算宽度。
+     */
+    private static String pad(String text, int width) {
+        int shown = displayWidth(text);
+        StringBuilder sb = new StringBuilder(text);
+        for (int i = shown; i < width; i++) {
+            sb.append(' ');
+        }
+        return sb.toString();
+    }
+
+    private static int displayWidth(String text) {
+        int width = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            width += (c >= '\u2E80' && c <= '\uFFEF') ? 2 : 1;
+        }
+        return width;
+    }
+
+    private static String repeat(char c, int times) {
+        StringBuilder sb = new StringBuilder(times);
+        for (int i = 0; i < times; i++) {
+            sb.append(c);
+        }
+        return sb.toString();
     }
 
     private static String sign(String percent) {
