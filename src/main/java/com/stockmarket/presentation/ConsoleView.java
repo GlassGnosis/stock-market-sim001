@@ -133,14 +133,14 @@ public class ConsoleView {
         tracker.registerOpeningPosition("人工经纪商-A", "AAPL", 800, aaplOpen);
         tracker.registerOpeningPosition("人工经纪商-B", "AAPL", 300, aaplOpen);
 
-        Account ai1 = new Account("AI交易员-1", new BigDecimal("50000.00"));
+        Account ai1 = new Account("散户-C", new BigDecimal("50000.00"));
 
         engine.registerAccount(alice);
         engine.registerAccount(bob);
         engine.registerAccount(ai1);
 
-        System.out.println("  智能体注册完成：");
-        for (String owner : List.of("人工经纪商-A", "人工经纪商-B", "AI交易员-1")) {
+        System.out.println("  账户注册完成（智能体要到第 8 周以后才有，这里都是手写账户）：");
+        for (String owner : List.of("人工经纪商-A", "人工经纪商-B", "散户-C")) {
             Account account = engine.getAccount(owner);
             System.out.println("    " + owner
                     + "  初始资金 " + Money.fmt(account.getInitialBalance())
@@ -222,13 +222,13 @@ public class ConsoleView {
     private void demoTwoSweepMultipleLevels() {
         section("五", "大单撮合：一笔订单连续吃掉多个价位档");
 
-        System.out.println("  场景：AI交易员-1 出价 176.50 买入 260 股。");
+        System.out.println("  场景：散户-C 出价 176.50 买入 260 股。");
         System.out.println("  卖盘现状：175.50 档剩 100 股、175.80 档有 200 股。");
         System.out.println("  预期：先吃光 175.50 的 100 股，再吃 175.80 的 160 股，共 2 笔成交。");
         System.out.println("  （算法里这一步必须是 while 循环，写成 if 就只能吃一档）");
         System.out.println();
 
-        submit("AI交易员-1", "AAPL", Side.BUY, "176.50", 260);
+        submit("散户-C", "AAPL", Side.BUY, "176.50", 260);
 
         System.out.println();
         System.out.println("  撮合后 AAPL 订单簿（175.80 档剩 40 股，176.00 档未动）：");
@@ -258,11 +258,11 @@ public class ConsoleView {
     private void showValidation() {
         section("七", "异常处理与校验：非法订单被拦在撮合之前");
 
-        System.out.println("  用例 1：AI交易员-1 只剩现金 "
-                + Money.fmt(engine.getAccount("AI交易员-1").getCash())
+        System.out.println("  用例 1：散户-C 只剩现金 "
+                + Money.fmt(engine.getAccount("散户-C").getCash())
                 + "，却想以 100.00 买入 100 股（需要 10,000.00）");
         try {
-            engine.submitOrder("AI交易员-1", "AAPL", Side.BUY, d("100.00"), 100);
+            engine.submitOrder("散户-C", "AAPL", Side.BUY, d("100.00"), 100);
             System.out.println("    ✘ 不应该执行到这里");
         } catch (IllegalStateException e) {
             System.out.println("    ✔ 已被拦截：" + e.getMessage());
@@ -383,7 +383,7 @@ public class ConsoleView {
         BigDecimal totalInitial = BigDecimal.ZERO;
         BigDecimal totalFinal = BigDecimal.ZERO;
 
-        for (String owner : List.of("人工经纪商-A", "人工经纪商-B", "AI交易员-1")) {
+        for (String owner : List.of("人工经纪商-A", "人工经纪商-B", "散户-C")) {
             Account account = engine.getAccount(owner);
             BigDecimal equity = tracker.totalEquity(account, lastPrices);
             String rate = PerformanceTracker.percent(tracker.returnRate(account, lastPrices));
@@ -412,7 +412,7 @@ public class ConsoleView {
         // 资金守恒自检：差额应等于 总持股 x (最新价 - 初始价)
         BigDecimal priceDelta = lastPrices.get("AAPL").subtract(initialPrices.get("AAPL"));
         int totalShares = 0;
-        for (String owner : List.of("人工经纪商-A", "人工经纪商-B", "AI交易员-1")) {
+        for (String owner : List.of("人工经纪商-A", "人工经纪商-B", "散户-C")) {
             totalShares += engine.getAccount(owner).getPosition("AAPL");
         }
         System.out.println("  自检：全市场共持有 AAPL " + totalShares + " 股 x 价差 "
