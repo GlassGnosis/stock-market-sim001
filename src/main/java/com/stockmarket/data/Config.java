@@ -1,4 +1,4 @@
-package com.stockmarket.util;
+package com.stockmarket.data;
 
 import java.io.IOException;
 import java.io.InputStream;

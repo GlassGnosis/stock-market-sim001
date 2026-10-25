@@ -1,4 +1,5 @@
-package com.stockmarket.model;
+package com.stockmarket.business.model;
+
 
 /**
  * 买卖方向（Side）。

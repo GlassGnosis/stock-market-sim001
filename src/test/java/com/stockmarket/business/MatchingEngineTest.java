@@ -1,13 +1,14 @@
-package com.stockmarket.engine;
+package com.stockmarket.business;
 
-import com.stockmarket.model.Account;
-import com.stockmarket.model.Order;
-import com.stockmarket.model.Side;
-import com.stockmarket.model.Trade;
+import com.stockmarket.business.model.Account;
+import com.stockmarket.business.model.Order;
+import com.stockmarket.business.model.Side;
+import com.stockmarket.business.model.SubmitResult;
+import com.stockmarket.business.model.Trade;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-
 import java.math.BigDecimal;
 import java.util.List;
 

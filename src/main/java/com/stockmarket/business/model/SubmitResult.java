@@ -1,7 +1,4 @@
-package com.stockmarket.engine;
-
-import com.stockmarket.model.Order;
-import com.stockmarket.model.Trade;
+package com.stockmarket.business.model;
 
 import java.util.List;
 

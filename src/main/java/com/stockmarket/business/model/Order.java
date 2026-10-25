@@ -1,6 +1,4 @@
-package com.stockmarket.model;
-
-import com.stockmarket.util.Money;
+package com.stockmarket.business.model;
 
 import java.math.BigDecimal;
 

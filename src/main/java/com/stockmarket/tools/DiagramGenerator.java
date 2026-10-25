@@ -19,257 +19,231 @@ public class DiagramGenerator {
 
     // 图 1：UML 类图
     private static final String CLASS_DIAGRAM = """
-        @startuml class-diagram
-        skinparam monochrome true
-        skinparam shadowing false
-        skinparam defaultFontName "Microsoft YaHei"
-        skinparam defaultFontSize 13
-        skinparam dpi 180
-        hide circle
-        hide empty members
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam classFontSize 12
+skinparam classAttributeFontSize 11
+skinparam nodesep 20
+skinparam ranksep 28
+hide empty members
+hide circle
 
-        title 图 3.2  股票交易模拟系统类图（10 个类 / 3 个包）
+title 图 3.2  三层架构类图（表示层 / 业务层 / 数据层）
 
-        package "model 领域模型层" {
-          class Order {
-            - id : long
-            - ownerId : String
-            - symbol : String
-            - side : Side
-            - type : OrderType
-            - price : BigDecimal
-            - quantity : int
-            - sequence : long
-            - filledQuantity : int
-            - status : OrderStatus
-            + getRemaining() : int
-            + isFilled() : boolean
-            + fill(tradedQuantity : int) : void
-          }
+package "表示层 presentation" as P {
+  class ConsoleView {
+    - engine : MatchingEngine
+    - tracker : PerformanceTracker
+    - recorder : HistoryRecorder
+    + run() : void
+  }
+  class MarketSimulation {
+    + main(args) : void
+  }
+}
 
-          class Trade {
-            - sequence : long
-            - symbol : String
-            - buyOrderId : long
-            - sellOrderId : long
-            - buyerId : String
-            - sellerId : String
-            - price : BigDecimal
-            - quantity : int
-            + amount() : BigDecimal
-          }
+package "业务层 business" as B {
+  class MatchingEngine {
+    - router : OrderRouter
+    - accountManager : AccountManager
+    - marketData : MarketDataPublisher
+    + submitOrder(...) : SubmitResult
+    - checkFunds(...) : void
+    - canMatch(a, b) : boolean
+    - settle(...) : void
+  }
+  class OrderRouter {
+    - books : Map
+    + require(symbol) : OrderBook
+  }
+  class OrderBook {
+    - bids : TreeMap
+    - asks : TreeMap
+    + add(o) : void
+    + remove(o) : void
+    + peekBest(side) : Order
+  }
+  class AccountManager {
+    - accounts : Map
+    + register(a) : void
+    + require(id) : Account
+  }
+  class MarketDataPublisher {
+    - lastPrices : Map
+    + publish(e) : void
+    + subscribe(l) : void
+  }
+  class PerformanceTracker {
+    + onTrade(t) : void
+    + winRate(id) : BigDecimal
+    + maxDrawdownRate(id) : BigDecimal
+  }
 
-          class Account {
-            - ownerId : String
-            - initialBalance : BigDecimal
-            - cash : BigDecimal
-            - positions : Map
-            + deposit(amount : BigDecimal) : void
-            + withdraw(amount : BigDecimal) : void
-            + addPosition(symbol : String, qty : int) : void
-            + reducePosition(symbol : String, qty : int) : void
-            + totalEquity(lastPrices : Map) : BigDecimal
-            + returnRate(lastPrices : Map) : BigDecimal
-          }
+  package "领域模型 business.model" as M {
+    class Order {
+      - id : long
+      - price : BigDecimal
+      - quantity : int
+      - filledQuantity : int
+      - status : OrderStatus
+      + fill(q) : void
+      + getRemaining() : int
+    }
+    class Trade {
+      - price : BigDecimal
+      - quantity : int
+      + amount() : BigDecimal
+      + toCsvRow() : String
+    }
+    class Account {
+      - cash : BigDecimal
+      - positions : Map
+      + withdraw(a) : void
+      + deposit(a) : void
+      + totalEquity(p) : BigDecimal
+    }
+    class SubmitResult {
+      - order : Order
+      - trades : List
+      + getTrades() : List
+    }
+    enum Side {
+      BUY
+      SELL
+    }
+    enum OrderType {
+      LIMIT
+      MARKET
+    }
+    enum OrderStatus {
+      NEW
+      PARTIALLY_FILLED
+      FILLED
+    }
+    class Money {
+      + fmt(v) : String
+    }
+  }
+}
 
-          enum Side {
-            BUY
-            SELL
-            + opposite() : Side
-          }
+package "数据层 data" as D {
+  class IOManager {
+    - outputDir : Path
+    + appendLine(f, line) : void
+    + writeLines(f, lines) : void
+  }
+  class HistoryRecorder {
+    - io : IOManager
+    - lines : List
+    + record(csvLine) : void
+  }
+  class Config {
+    + stockSymbols() : List
+    + initialPrice(s) : BigDecimal
+  }
+}
 
-          enum OrderType {
-            LIMIT
-            MARKET
-          }
+ConsoleView ..> MatchingEngine : 下单
+ConsoleView ..> HistoryRecorder : 落盘
 
-          enum OrderStatus {
-            NEW
-            PARTIALLY_FILLED
-            FILLED
-          }
-        }
+MatchingEngine *-- OrderRouter
+MatchingEngine *-- AccountManager
+MatchingEngine o-- MarketDataPublisher
+MatchingEngine ..> SubmitResult : 返回
+OrderRouter "1" *-- "1..*" OrderBook : 每只股票一本
+OrderBook o-- Order : 未成交挂单
+AccountManager o-- Account
+SubmitResult o-- Trade : 本次成交
+HistoryRecorder *-- IOManager
+PerformanceTracker ..> Account : 算权益
 
-        package "engine 撮合引擎层" {
-          class MatchingEngine {
-            - books : Map
-            - accounts : Map
-            - tradeLog : List
-            - nextOrderId : long
-            - nextSequence : long
-            + registerAccount(account : Account) : void
-            + submitOrder(ownerId, symbol, side, type, price, qty) : SubmitResult
-            + getBook(symbol : String) : OrderBook
-            + getTradeLog() : List
-            - checkFunds(account : Account, order : Order) : void
-            - canMatch(incoming : Order, resting : Order) : boolean
-            - settle(buyer, seller, symbol, price, qty) : void
-          }
+' 仅用于控制布局：让数据层排在业务层下方（没有语义）
+B -[hidden]down-> D
 
-          class OrderBook {
-            - symbol : String
-            - bids : TreeMap
-            - asks : TreeMap
-            + add(order : Order) : void
-            + remove(order : Order) : void
-            + peekBest(side : Side) : Order
-            + bestPrice(side : Side) : BigDecimal
-            + depthAsText(levels : int) : String
-          }
-
-          class SubmitResult {
-            - order : Order
-            - trades : List
-            + getOrder() : Order
-            + getTrades() : List
-            + hasTrades() : boolean
-          }
-        }
-
-        package "util 工具层" {
-          class Money {
-            + {static} fmt(value : BigDecimal) : String
-            + {static} qty(value : long) : String
-          }
-
-          class Config {
-            + {static} stockSymbols() : List
-            + {static} initialPrice(symbol : String) : BigDecimal
-            + {static} humanCount() : int
-            + {static} aiCount() : int
-          }
-        }
-
-        class "MarketSimulation（演示入口）" as MarketSimulation {
-          + {static} main(args : String[]) : void
-        }
-
-        MarketSimulation ..> MatchingEngine : 构造并驱动
-
-        MatchingEngine "1" *-- "1..*" OrderBook : 每只股票一本
-        MatchingEngine "1" o-- "0..*" Account : 注册账户
-        MatchingEngine ..> SubmitResult : 返回回执
-
-        OrderBook "1" o-- "0..*" Order : 未成交挂单
-        SubmitResult "1" o-- "0..*" Trade : 本次新增成交
-        SubmitResult --> "1" Order : 被撮合的订单
-
-        Order --> Side
-        Order --> OrderType
-        Order --> OrderStatus
-
-        note bottom of OrderBook
-          bids 按价格降序、asks 升序，
-          用 TreeMap 实现价格优先；
-          同价位用 ArrayDeque 实现时间优先
-        end note
-
-        note bottom of MatchingEngine
-          submitOrder 声明为 synchronized，
-          保证同一时刻只有一张订单修改订单簿。
-          内部还持有 tradeLog，记录全部成交
-        end note
-        @enduml
-        """;
+note bottom of Config
+  数据层不引用任何业务类
+  只收发 String 与 Path
+end note
+@enduml
+""";
 
     // 图 2：UML 时序图
     private static final String SEQUENCE_DIAGRAM = """
-        @startuml sequence-submit-order
-        skinparam monochrome true
-        skinparam shadowing false
-        skinparam defaultFontName "Microsoft YaHei"
-        skinparam defaultFontSize 14
-        skinparam dpi 190
-        skinparam sequenceMessageAlign center
-        autonumber
-        hide footbox
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 110
+autonumber
 
-        title 图 3.1  限价买单的撮合时序（MatchingEngine.submitOrder）
+title 图 3.4  一次限价下单在三层之间的调用序列
 
-        actor "调用方\\nMarketSimulation / 智能体" as Caller
-        participant "engine\\nMatchingEngine" as Engine
-        participant "book\\nOrderBook" as Book
-        participant "buyer\\nAccount" as Buyer
-        participant "seller\\nAccount" as Seller
+box "表示层"
+participant "ConsoleView" as UI
+end box
 
-        Caller -> Engine : submitOrder(ownerId, "AAPL", BUY, LIMIT, 176.20, 260)
-        activate Engine
-        note right of Engine
-          synchronized：同一时刻只允许一张订单
-          修改订单簿，序号与到达顺序严格一致
-        end note
+box "业务层"
+participant "MatchingEngine" as ENG
+participant "OrderRouter" as RT
+participant "OrderBook" as BOOK
+participant "AccountManager" as AM
+participant "buyer" as BUY
+participant "seller" as SELL
+participant "MarketDataPublisher" as PUB
+end box
 
-        Engine -> Engine : accounts.get(ownerId) / books.get("AAPL")
-        note right of Engine
-          账户或股票代码不存在
-          → 抛 IllegalArgumentException
-        end note
+box "数据层"
+participant "HistoryRecorder" as REC
+end box
 
-        Engine -> Engine : (1) checkFunds(account, incoming)
-        note right of Engine
-          买：现金 ≥ 限价 × 数量；卖：持仓 ≥ 数量
-          不足 → 抛 IllegalStateException，不进撮合
-        end note
+UI -> ENG : submitOrder(...)
+activate ENG
 
-        loop 剩余数量还大于 0
-          Engine -> Book : peekBest(opposite)
-          Book --> Engine : resting（对侧最优单）
+ENG -> RT : require(symbol)
+RT --> ENG : book
+ENG -> AM : require(ownerId)
+AM --> ENG : account
+ENG -> ENG : checkFunds(...)
 
-          break 对侧为空，或 canMatch 返回 false
-            Engine -> Engine : 停止撮合
-          end
+loop remaining > 0
+  ENG -> BOOK : peekBest(opposite)
+  BOOK --> ENG : resting
+  break 对侧为空，或价格不满足
+    ENG -> ENG : 跳出循环
+  end
+  ENG -> AM : find(resting.owner)
+  AM --> ENG : counterparty
+  note right of ENG : 成交价取 resting.getPrice()，即被动方报价
+  ENG -> BUY : withdraw(amount)
+  ENG -> SELL : deposit(amount)
+  ENG -> BUY : addPosition(...)
+  ENG -> SELL : reducePosition(...)
+  opt resting 已全部成交
+    ENG -> BOOK : remove(resting)
+  end
+  ENG -> PUB : publish(event)
+end
 
-          Engine -> Engine : canMatch：买价 ≥ 卖价
-          note right of Engine
-            用 compareTo 比较 BigDecimal，
-            不能用 ==（比的是引用地址）
-          end note
+opt 仍有剩余，且是限价单
+  ENG -> BOOK : add(incoming)
+end
 
-          Engine -> Engine : dealPrice = resting.getPrice()
-          note right of Engine
-            成交价取「被动方」（先挂单方）的报价：
-            176.20 的买单，以卖一 175.50 成交
-          end note
+ENG --> UI : SubmitResult
+deactivate ENG
 
-          Engine -> Buyer : withdraw(dealPrice × qty)
-          Engine -> Seller : deposit(dealPrice × qty)
-          Engine -> Buyer : addPosition("AAPL", qty)
-          Engine -> Seller : reducePosition("AAPL", qty)
-          note over Buyer, Seller
-            settle()：钱与券在同一循环内同时划转
-          end note
-
-          Engine -> Engine : incoming.fill(qty) / resting.fill(qty)
-
-          alt resting 已全部成交
-            Engine -> Book : remove(resting)
-          end
-        end
-
-        opt 仍有剩余，且是限价单
-          Engine -> Book : add(incoming)
-          note right of Book
-            挂入己方队列：TreeMap 定价格，
-            ArrayDeque 定时间
-          end note
-        end
-
-        note right of Engine
-          行情广播：当前阶段留空，
-          先用返回值让调用方读取
-        end note
-
-        Engine --> Caller : SubmitResult(incoming, trades)
-        deactivate Engine
-        @enduml
-        """;
+UI -> REC : record(csvRow)
+@enduml
+""";
 
     // 运行入口：把上面两张图渲染成 PNG，存到「桌面 / JAVA作业」
     public static void main(String[] args) throws IOException {
         System.setProperty("java.awt.headless", "true");   // 没有图形界面时也能画图
         System.setOut(new PrintStream(System.out, true, StandardCharsets.UTF_8));   // 防止中文路径乱码
 
-        Path out = Paths.get(System.getProperty("user.home"), "Desktop", "JAVA作业");
+        Path out = Paths.get(System.getProperty("user.home"), "Desktop", "JAVA作业", "图");
         Files.createDirectories(out);                       // 文件夹不存在就创建
 
         render(CLASS_DIAGRAM, out.resolve("UML图.png"));

@@ -1,8 +1,8 @@
-package com.stockmarket.engine;
+package com.stockmarket.business;
 
-import com.stockmarket.model.Order;
-import com.stockmarket.model.Side;
-import com.stockmarket.util.Money;
+import com.stockmarket.business.model.Order;
+import com.stockmarket.business.model.Side;
+import com.stockmarket.business.model.Money;
 
 import java.math.BigDecimal;
 import java.util.ArrayDeque;

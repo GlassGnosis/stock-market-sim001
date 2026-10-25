@@ -1,23 +1,22 @@
-package com.stockmarket.engine;
+package com.stockmarket.business;
 
-import com.stockmarket.model.Account;
-import com.stockmarket.model.Order;
-import com.stockmarket.model.OrderType;
-import com.stockmarket.model.Side;
-import com.stockmarket.model.Trade;
-import com.stockmarket.util.Money;
+import com.stockmarket.business.model.Account;
+import com.stockmarket.business.model.Money;
+import com.stockmarket.business.model.Order;
+import com.stockmarket.business.model.OrderType;
+import com.stockmarket.business.model.Side;
+import com.stockmarket.business.model.SubmitResult;
+import com.stockmarket.business.model.Trade;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /**
- * 撮合引擎（MatchingEngine）—— 整个系统的心脏。
+ * 撮合引擎（MatchingEngine）—— 业务层的核心组件。
  *
  * <p>严格按作业 4.2 的撮合算法实现：
  * <pre>
@@ -38,25 +37,28 @@ import java.util.Set;
  *
  * <p><b>核心规则：成交价取「被动方」（先挂在订单簿里的那一方）的报价。</b>
  * 例如卖盘挂着 175.50，此时来了一笔「176.20 买 200 股」的订单，
- * 成交价是 <b>175.50</b>，不是 176.20。买方主动出高价，系统就用对方的
- * 报价奖励他——这是连续竞价公平性的基础。
+ * 成交价是 <b>175.50</b>，不是 176.20。
+ *
+ * <p><b>它在三层里的位置：</b>业务层。它不自己保管订单簿（交给
+ * {@link OrderRouter}），不自己保管账户（交给 {@link AccountManager}），
+ * 也不负责落盘（交给数据层），只负责<b>规则</b>：
+ * 怎么校验、什么价格能成交、钱和券怎么划转、什么时候广播。
  *
  * <p><b>线程安全：</b>按作业 4.4 要求，{@code submitOrder} 声明为
- * {@code synchronized}，保证同一时刻只有一个线程能修改订单簿，
- * 避免并发下出现「同一笔卖单被两个买家同时吃掉」这类严重错误。
- *
- * <p>引擎内部持有：每只股票一个 {@link OrderBook}、所有 {@link Account}、
- * 以及一份完整的成交流水 {@code tradeLog}。
+ * {@code synchronized}，保证同一时刻只有一个线程能修改订单簿。
  */
 public class MatchingEngine {
 
-    /** 股票代码 -> 该股票的订单簿 */
-    private final Map<String, OrderBook> books = new LinkedHashMap<>();
+    /** 订单路由器：股票代码 -> 订单簿 */
+    private final OrderRouter router;
 
-    /** 账户标识 -> 账户 */
-    private final Map<String, Account> accounts = new LinkedHashMap<>();
+    /** 账户管理器 */
+    private final AccountManager accountManager;
 
-    /** 全部成交流水，按发生顺序追加 */
+    /** 行情发布器 */
+    private final MarketDataPublisher marketData;
+
+    /** 全部成交流水，按发生顺序追加（引擎自己的审计副本） */
     private final List<Trade> tradeLog = new ArrayList<>();
 
     /** 订单编号分配器 */
@@ -74,12 +76,30 @@ public class MatchingEngine {
      * @param symbols 股票代码集合，例如 ["AAPL", "GOOGL", "TSLA"]
      */
     public MatchingEngine(Collection<String> symbols) {
-        if (symbols == null || symbols.isEmpty()) {
-            throw new IllegalArgumentException("至少需要一只股票");
-        }
-        for (String symbol : symbols) {
-            books.put(symbol, new OrderBook(symbol));
-        }
+        this(symbols, new MarketDataPublisher());
+    }
+
+    /** 允许外部传入行情发布器，便于界面或智能体提前订阅 */
+    public MatchingEngine(Collection<String> symbols, MarketDataPublisher marketData) {
+        this.router = new OrderRouter(symbols);
+        this.accountManager = new AccountManager();
+        this.marketData = marketData == null ? new MarketDataPublisher() : marketData;
+    }
+
+    // ------------------------------------------------------------------
+    // 组件访问（把内部协作对象暴露出来，便于表示层订阅与查询）
+    // ------------------------------------------------------------------
+
+    public OrderRouter router() {
+        return router;
+    }
+
+    public AccountManager accountManager() {
+        return accountManager;
+    }
+
+    public MarketDataPublisher marketData() {
+        return marketData;
     }
 
     // ------------------------------------------------------------------
@@ -88,19 +108,19 @@ public class MatchingEngine {
 
     /** 注册一个智能体账户 */
     public void registerAccount(Account account) {
-        accounts.put(account.getOwnerId(), account);
+        accountManager.register(account);
     }
 
     public Account getAccount(String ownerId) {
-        return accounts.get(ownerId);
+        return accountManager.find(ownerId);
     }
 
     public OrderBook getBook(String symbol) {
-        return books.get(symbol);
+        return router.book(symbol);
     }
 
     public Set<String> getSymbols() {
-        return Collections.unmodifiableSet(books.keySet());
+        return router.symbols();
     }
 
     /** 全部成交流水（只读视图） */
@@ -131,14 +151,10 @@ public class MatchingEngine {
      */
     public synchronized SubmitResult submitOrder(String ownerId, String symbol, Side side,
                                                  OrderType type, BigDecimal price, int quantity) {
-        Account account = accounts.get(ownerId);
-        if (account == null) {
-            throw new IllegalArgumentException("账户不存在：" + ownerId);
-        }
-        OrderBook book = books.get(symbol);
-        if (book == null) {
-            throw new IllegalArgumentException("股票代码不存在：" + symbol);
-        }
+        // 账户归 AccountManager 管，订单簿归 OrderRouter 管，引擎只拿结果
+        Account account = accountManager.require(ownerId);
+        OrderBook book = router.require(symbol);
+
         if (type != OrderType.LIMIT) {
             throw new UnsupportedOperationException("当前阶段仅支持限价单（LIMIT），市价单属于进阶功能");
         }
@@ -168,8 +184,8 @@ public class MatchingEngine {
             BigDecimal dealPrice = resting.getPrice();    // ★ 3.b 以被动方的价格成交
 
             // 3.b 更新数量与账户余额
-            Account buyer = (side == Side.BUY) ? account : accounts.get(resting.getOwnerId());
-            Account seller = (side == Side.BUY) ? accounts.get(resting.getOwnerId()) : account;
+            Account buyer = (side == Side.BUY) ? account : counterpartyOf(resting);
+            Account seller = (side == Side.BUY) ? counterpartyOf(resting) : account;
             settle(buyer, seller, symbol, dealPrice, tradedQuantity);
 
             incoming.fill(tradedQuantity);
@@ -189,6 +205,10 @@ public class MatchingEngine {
                     dealPrice, tradedQuantity);
             trades.add(trade);
             tradeLog.add(trade);
+
+            // ---------- 步骤 5：广播行情（每成交一笔立刻广播一次） ----------
+            marketData.publish(new MarketDataPublisher.MarketDataEvent(
+                    symbol, dealPrice, trade.getSequence(), tradedQuantity));
         }
 
         // ---------- 步骤 4：仍有剩余的限价单，挂进己方队列 ----------
@@ -196,15 +216,22 @@ public class MatchingEngine {
             book.add(incoming);
         }
 
-        // ---------- 步骤 5：广播行情更新 ----------
-        // 接入 JavaFX 后，这里会通过监听器把最新价、深度推送给所有智能体；
-        // 当前阶段先由调用方通过返回值获取。
         return new SubmitResult(incoming, trades);
     }
 
     // ------------------------------------------------------------------
     // 内部辅助方法
     // ------------------------------------------------------------------
+
+    /** 取对手方账户；账户表里没有说明数据不一致，必须当场暴露 */
+    private Account counterpartyOf(Order resting) {
+        Account account = accountManager.find(resting.getOwnerId());
+        if (account == null) {
+            throw new IllegalStateException(
+                    "订单簿里存在未知账户的挂单：" + resting.getOwnerId() + "，数据已不一致");
+        }
+        return account;
+    }
 
     /** 步骤 1：买入校验现金是否够（按限价估算上限），卖出校验持仓是否够 */
     private void checkFunds(Account account, Order order) {

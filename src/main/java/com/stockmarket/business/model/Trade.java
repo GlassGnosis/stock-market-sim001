@@ -1,6 +1,4 @@
-package com.stockmarket.model;
-
-import com.stockmarket.util.Money;
+package com.stockmarket.business.model;
 
 import java.math.BigDecimal;
 
@@ -54,6 +52,27 @@ public class Trade {
     /** 成交金额 = 成交价 x 成交数量 */
     public BigDecimal amount() {
         return price.multiply(BigDecimal.valueOf(quantity));
+    }
+
+    /**
+     * 把本笔成交拼成一行 CSV。
+     *
+     * <p>为什么这个转换放在这里、而不是放在数据层？
+     * 因为数据层（HistoryRecorder、IOManager）刻意<b>不认识</b> Trade 这个类，
+     * 它只收发字符串。让业务对象自己描述“我该怎么被记录”，
+     * 依赖方向就永远是 业务层 → 数据层，不会反过来。
+     *
+     * <p>CSV 列顺序：序号,股票,成交价,数量,金额,买单号,卖单号,买方,卖方
+     */
+    public String toCsvRow() {
+        return sequence + "," + symbol + "," + price.toPlainString() + "," + quantity
+                + "," + amount().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString()
+                + "," + buyOrderId + "," + sellOrderId + "," + buyerId + "," + sellerId;
+    }
+
+    /** CSV 表头，和 {@link #toCsvRow()} 的列一一对应 */
+    public static String csvHeader() {
+        return "sequence,symbol,price,quantity,amount,buyOrderId,sellOrderId,buyerId,sellerId";
     }
 
     public long getSequence() {

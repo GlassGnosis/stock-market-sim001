@@ -1,4 +1,5 @@
-package com.stockmarket.model;
+package com.stockmarket.business.model;
+
 
 /**
  * 订单状态（OrderStatus）。

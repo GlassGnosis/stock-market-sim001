@@ -1,4 +1,5 @@
-package com.stockmarket.model;
+package com.stockmarket.business.model;
+
 
 /**
  * 订单类型（OrderType）。

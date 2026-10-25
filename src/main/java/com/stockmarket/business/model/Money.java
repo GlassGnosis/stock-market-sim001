@@ -1,4 +1,4 @@
-package com.stockmarket.util;
+package com.stockmarket.business.model;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
