@@ -18,10 +18,11 @@ import java.util.Map;
  * 拆出来之后，引擎只负责“找到账户、校验、划转”，
  * 至于账户存在哪、怎么注册，交给这个类。
  *
- * <p><b>第 11 周的扩展点（现在还没做）：</b>
- * 作业要求“挂单冻结资金”，做法是把 {@link Account} 的现金拆成
- * 「可用 / 冻结」两部分，并在这里提供 {@code reserve}（冻结）和
- * {@code release}（解冻）两个方法。引擎不需要改，只多调两次。
+ * <p><b>第 11 周的改造（已完成）：</b>
+ * 作业要求“挂单冻结资金”，现在 {@link Account} 的现金和持仓都拆成了
+ * 「可用 / 冻结」两部分，冻结与解冻由账户自己提供（{@code reserveCash}、
+ * {@code releaseCash}、{@code reserveShares}、{@code releaseShares}）。
+ * 这个类仍然只负责“账户存在哪、怎么注册”，不碰冻结规则。
  */
 public class AccountManager {
 
