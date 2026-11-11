@@ -22,13 +22,14 @@ echo       OK
 
 echo [2/3] Compiling test sources ...
 if not exist target\test-classes mkdir target\test-classes
-javac --release 17 -encoding UTF-8 -cp "target\classes;target\junit-console.jar" -d target\test-classes src\test\java\com\stockmarket\business\MatchingEngineTest.java
+dir /s /b src\test\java\*.java > target\test-sources.txt
+javac --release 17 -encoding UTF-8 -cp "target\classes;target\junit-console.jar" -d target\test-classes @target\test-sources.txt
 if errorlevel 1 goto fail
 echo       OK
 
 echo [3/3] Running tests ...
 echo.
-java -Dfile.encoding=UTF-8 -jar target\junit-console.jar execute --class-path "target\classes;target\test-classes;src\main\resources" --select-class com.stockmarket.business.MatchingEngineTest --details=tree --disable-ansi-colors
+java -Dfile.encoding=UTF-8 -jar target\junit-console.jar execute --class-path "target\classes;target\test-classes;src\main\resources" --scan-class-path target\test-classes --details=tree --disable-ansi-colors
 
 echo.
 echo ========================================

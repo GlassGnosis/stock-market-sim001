@@ -5,6 +5,7 @@ import com.stockmarket.business.MatchingEngine;
 import com.stockmarket.business.PerformanceTracker;
 import com.stockmarket.business.model.Account;
 import com.stockmarket.business.model.Money;
+import com.stockmarket.business.model.Order;
 import com.stockmarket.business.model.Side;
 import com.stockmarket.business.model.SubmitResult;
 import com.stockmarket.business.model.Trade;
@@ -82,6 +83,7 @@ public class ConsoleView {
         demoTwoSweepMultipleLevels();
         showIndependentBooks();
         showValidation();
+        demoFreezeAndCancel();
         showTradeLedger();
         settleAndReport();
         System.out.println();
@@ -162,7 +164,7 @@ public class ConsoleView {
 
         System.out.println();
         System.out.println("  买盘挂单（价格低于最优卖价 175.50，无法成交，只能挂单等待）：");
-        submit("人工经纪商-B", "AAPL", Side.BUY, "175.30", 250);
+        submit("人工经纪商-B", "AAPL", Side.BUY, "175.30", 100);
 
         System.out.println();
         System.out.println("  其他股票也各挂一笔，用于验证「多股票独立订单簿」：");
@@ -298,7 +300,64 @@ public class ConsoleView {
     }
 
     // ==================================================================
-    // 八、成交明细（这一次运行到底成交了什么）
+    // 八、挂单冻结与撤单解冻（第 11 周：余额管理）
+    // ==================================================================
+
+    /**
+     * 演示「可用 / 冻结」两个口袋，以及撤单怎么把钱还回去。
+     *
+     * <p>这是第 11 周里程碑的核心：挂单不是花钱，但钱也不能再拿去挂第二张单。
+     * 三次打印的总资产完全相同，只是钱在「可用」和「冻结」之间搬家。
+     */
+    private void demoFreezeAndCancel() {
+        section("八", "挂单冻结与撤单解冻：钱没花掉，只是换了口袋");
+
+        Account bob = engine.getAccount("人工经纪商-B");
+        Map<String, BigDecimal> lastPrices = latestPrices();
+
+        System.out.println("  下单只表示「我愿意按这个价买」，钱先冻住，");
+        System.out.println("  否则同一笔钱能挂十张单，一成交就穿仓。");
+        System.out.println();
+
+        printCashLine("下单前", bob, lastPrices);
+
+        BigDecimal price = d("150.00");
+        int quantity = 100;
+        System.out.println();
+        SubmitResult result = submit("人工经纪商-B", "AAPL", Side.BUY, "150.00", quantity);
+        long orderId = result.getOrder().getId();
+        BigDecimal frozen = price.multiply(BigDecimal.valueOf(quantity));
+        System.out.println("    这张单冻结了 " + Money.fmt(frozen)
+                + "（订单 #" + orderId + "，150.00 远低于卖盘，不会成交）");
+        System.out.println();
+        printCashLine("下单后", bob, lastPrices);
+
+        System.out.println();
+        System.out.println("  现在把这单撤掉：");
+        Order cancelled = engine.cancelOrder(orderId);
+        System.out.println("    撤单成功 #" + cancelled.getId()
+                + "，状态 " + cancelled.getStatus()
+                + "，解冻 " + Money.fmt(frozen));
+        System.out.println();
+        printCashLine("撤单后", bob, lastPrices);
+
+        System.out.println();
+        System.out.println("  ※ 三次的总资产一模一样——冻结只是把钱从「可用」挪到「冻结」，不是花掉了。");
+        System.out.println("  ※ 冻结里剩下的 " + Money.fmt(bob.getFrozenCash())
+                + " 是之前那张 175.30 的买单占用的，");
+        System.out.println("    在它成交或撤单之前，这笔钱同样动不了。");
+    }
+
+    /** 打印一行「可用 / 冻结 / 总资产」，三列对齐 */
+    private void printCashLine(String label, Account account, Map<String, BigDecimal> lastPrices) {
+        System.out.println("  " + label);
+        System.out.println("      可用 " + pad(Money.fmt(account.getCash()), 14)
+                + "冻结 " + pad(Money.fmt(account.getFrozenCash()), 14)
+                + "总资产 " + Money.fmt(account.totalEquity(lastPrices)));
+    }
+
+    // ==================================================================
+    // 九、成交明细（这一次运行到底成交了什么）
     // ==================================================================
 
     /**
@@ -310,7 +369,7 @@ public class ConsoleView {
     private void showTradeLedger() {
         List<Trade> trades = engine.getTradeLog();
 
-        section("八", "成交明细：本次运行一共成交 " + trades.size() + " 笔");
+        section("九", "成交明细：本次运行一共成交 " + trades.size() + " 笔");
 
         if (trades.isEmpty()) {
             System.out.println("  本次运行没有产生任何成交。");
@@ -367,11 +426,11 @@ public class ConsoleView {
     }
 
     // ==================================================================
-    // 九、收盘结算
+    // 十、收盘结算
     // ==================================================================
 
     private void settleAndReport() {
-        section("九", "收盘结算：绩效统计、排名与 CSV 落盘");
+        section("十", "收盘结算：绩效统计、排名与 CSV 落盘");
 
         Map<String, BigDecimal> lastPrices = latestPrices();
         System.out.println("  各股票最新价（取行情广播记录的最后一笔成交价）：" + lastPrices);
@@ -394,8 +453,9 @@ public class ConsoleView {
             totalFinal = totalFinal.add(equity);
 
             System.out.println("  " + owner);
-            System.out.println("      现金 " + Money.fmt(account.getCash())
-                    + "     持仓 " + account.positionsAsText());
+            System.out.println("      可用 " + Money.fmt(account.getCash())
+                    + "   冻结 " + Money.fmt(account.getFrozenCash())
+                    + "   持仓 " + account.positionsAsText());
             System.out.println("      总权益 " + Money.fmt(equity)
                     + "（初始 " + Money.fmt(account.getInitialBalance())
                     + "）  收益率 " + sign(rate) + "%"
@@ -410,10 +470,11 @@ public class ConsoleView {
                 + "  ← 并非凭空产生，而是持仓按最新价重估的结果");
 
         // 资金守恒自检：差额应等于 总持股 x (最新价 - 初始价)
+        // 注意用「总持仓」：挂着的卖单那部分股数虽然冻结了，但它还是你的资产
         BigDecimal priceDelta = lastPrices.get("AAPL").subtract(initialPrices.get("AAPL"));
         int totalShares = 0;
         for (String owner : List.of("人工经纪商-A", "人工经纪商-B", "散户-C")) {
-            totalShares += engine.getAccount(owner).getPosition("AAPL");
+            totalShares += engine.getAccount(owner).getTotalPosition("AAPL");
         }
         System.out.println("  自检：全市场共持有 AAPL " + totalShares + " 股 x 价差 "
                 + Money.fmt(priceDelta) + " = "
@@ -440,9 +501,41 @@ public class ConsoleView {
         }
 
         io.writeLines("ranking.csv", csv);
+
+        // 订单记录：本次提交过的每一张单，连同它的最终状态
+        List<String> orderCsv = new ArrayList<>();
+        orderCsv.add(Order.csvHeader());
+        for (Order order : engine.getAllOrders()) {
+            orderCsv.add(order.toCsvRow());
+        }
+        io.writeLines("orders.csv", orderCsv);
+
+        // 账户快照：收盘那一刻，每个账户的现金（可用 + 冻结）、持仓和绩效
+        List<String> accountCsv = new ArrayList<>();
+        accountCsv.add("owner,cashAvailable,cashFrozen,totalCash,positions,"
+                + "equity,returnRate%,winRate%,maxDrawdown%");
+        for (Account account : engine.accountManager().all()) {
+            String owner = account.getOwnerId();
+            accountCsv.add(String.join(",",
+                    owner,
+                    Money.fmt(account.getCash()),
+                    Money.fmt(account.getFrozenCash()),
+                    Money.fmt(account.getTotalCash()),
+                    quote(account.positionsAsText()),
+                    Money.fmt(tracker.totalEquity(account, lastPrices)),
+                    PerformanceTracker.percent(tracker.returnRate(account, lastPrices)),
+                    PerformanceTracker.percent(tracker.winRate(owner)),
+                    PerformanceTracker.percent(tracker.maxDrawdownRate(owner))));
+        }
+        io.writeLines("accounts.csv", accountCsv);
+
         System.out.println();
         System.out.println("  数据层已落盘：");
         System.out.println("      成交流水  " + recorder.filePath() + "（" + recorder.size() + " 笔）");
+        System.out.println("      订单记录  " + io.pathOf("orders.csv")
+                + "（" + engine.getAllOrders().size() + " 张委托）");
+        System.out.println("      账户快照  " + io.pathOf("accounts.csv")
+                + "（" + engine.accountManager().size() + " 个账户）");
         System.out.println("      排名报告  " + io.pathOf("ranking.csv"));
     }
 
@@ -458,7 +551,7 @@ public class ConsoleView {
     }
 
     /** 提交订单并打印结果；成交同时进入绩效统计与成交流水 */
-    private void submit(String owner, String symbol, Side side, String price, int quantity) {
+    private SubmitResult submit(String owner, String symbol, Side side, String price, int quantity) {
         String action = side == Side.BUY ? "买入" : "卖出";
         SubmitResult result = engine.submitOrder(owner, symbol, side, d(price), quantity);
 
@@ -479,6 +572,12 @@ public class ConsoleView {
             System.out.println("        -- 没有对手方，剩余 " + result.getOrder().getRemaining()
                     + " 股挂入订单簿等待");
         }
+        return result;
+    }
+
+    /** CSV 字段里有空格或逗号时加引号，避免打开表格时串列 */
+    private static String quote(String text) {
+        return "\"" + text.replace("\"", "\"\"") + "\"";
     }
 
     private static BigDecimal d(String value) {

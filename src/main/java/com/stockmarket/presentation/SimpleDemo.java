@@ -10,25 +10,13 @@ import com.stockmarket.business.model.Trade;
 import java.math.BigDecimal;
 import java.util.List;
 
-/**
- * 汇报用的简化示范 —— 只演示一笔成交。
- *
- * <p>和 {@link ConsoleView} 的区别：那边是完整功能演示（订单簿、行情广播、校验、
- * 绩效排名、CSV 落盘，九个章节），跑一次刷满一屏；这边只留最核心的一条线：
- * 挂卖单 → 买方下单 → 成交 → 看账。
- *
- * <p><b>只有一个 main，没有 AI。</b>账户是两个手写名字的普通账户，
- * 下单动作是代码里写死的。智能体（策略、LLM 决策）是第 8—10 周的内容，
- * 现在还没做，所以这里不出现任何「智能体」「AI 交易员」的说法。
- *
- * <p>运行方式：在 IDEA 里右键这个文件 → 运行，或运行配置选 {@code SimpleDemo}。
- */
+
 public class SimpleDemo {
 
-    /** 只演示一只股票 */
+
     private static final String SYMBOL = "AAPL";
 
-    /** 开盘参考价，用于给 Alex 的底仓记账 */
+
     private static final BigDecimal OPEN_PRICE = new BigDecimal("175.50");
 
     public static void main(String[] args) {
@@ -87,9 +75,9 @@ public class SimpleDemo {
         printAccount(bob);
         printAccount(alex);
         System.out.println();
-        System.out.println("    Bob：现金少了 " + Money.fmt(amount) + "，多出 200 股。");
-        System.out.println("    Alex：现金多了 " + Money.fmt(amount) + "，少了 200 股，"
-                + "剩下 100 股还挂在卖盘等买家。");
+        System.out.println("    Bob：可用现金少了 " + Money.fmt(amount) + "，多出 200 股。");
+        System.out.println("    Alex：可用现金多了 " + Money.fmt(amount) + "，少了 200 股，"
+                + "剩下 100 股还挂在卖盘等买家（这部分就是「冻结持仓」）。");
         System.out.println("    钱和券都对得上，撮合过程中没有凭空生成或丢失东西。");
 
         System.out.println();
@@ -101,10 +89,11 @@ public class SimpleDemo {
     // ------------------------------------------------------------------
 
     private static void printAccount(Account account) {
-        // 名字补到固定 6 格，两个账户的「现金」才能对齐
+        // 名字补到固定 6 格、金额补到 10 格，两个账户才能对齐
         System.out.println("    " + String.format("%-6s", account.getOwnerId())
-                + "现金 " + Money.fmt(account.getCash())
-                + "   持仓 " + account.positionsAsText());
+                + "可用 " + String.format("%-10s", Money.fmt(account.getCash()))
+                + "冻结 " + String.format("%-10s", Money.fmt(account.getFrozenCash()))
+                + "持仓 " + account.positionsAsText());
     }
 
     private static void banner() {

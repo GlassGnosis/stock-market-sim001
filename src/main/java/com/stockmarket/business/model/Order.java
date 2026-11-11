@@ -105,6 +105,56 @@ public class Order {
         status = isFilled() ? OrderStatus.FILLED : OrderStatus.PARTIALLY_FILLED;
     }
 
+    /**
+     * 撤单：把订单标记为已撤销。
+     *
+     * <p>只是改状态，<b>不负责解冻资金</b>——解冻是账户的事，
+     * 由撮合引擎在撤单流程里调 {@code Account.releaseCash / releaseShares} 完成。
+     * 这样订单只管自己的状态，账户只管自己的钱，职责不混。
+     *
+     * @throws IllegalStateException 已全部成交的订单不能再撤
+     */
+    public void cancel() {
+        if (isFilled()) {
+            throw new IllegalStateException("订单 #" + id + " 已全部成交，不能撤销");
+        }
+        status = OrderStatus.CANCELLED;
+    }
+
+    /** 是否已撤销 */
+    public boolean isCancelled() {
+        return status == OrderStatus.CANCELLED;
+    }
+
+    /** 是否还挂在订单簿里（未成交完也没撤） */
+    public boolean isActive() {
+        return status == OrderStatus.NEW || status == OrderStatus.PARTIALLY_FILLED;
+    }
+
+    // ------------------------------------------------------------------
+    // 落盘：CSV 行由业务对象自己拼，数据层只收字符串
+    // ------------------------------------------------------------------
+
+    /** orders.csv 的表头 */
+    public static String csvHeader() {
+        return "id,sequence,ownerId,symbol,side,type,price,quantity,filled,remaining,status";
+    }
+
+    /** 把订单拼成一行 CSV */
+    public String toCsvRow() {
+        return id + ","
+                + sequence + ","
+                + ownerId + ","
+                + symbol + ","
+                + side + ","
+                + type + ","
+                + Money.fmt(price) + ","
+                + quantity + ","
+                + filledQuantity + ","
+                + getRemaining() + ","
+                + status;
+    }
+
     // ------------------------------------------------------------------
     // Getter
     // ------------------------------------------------------------------

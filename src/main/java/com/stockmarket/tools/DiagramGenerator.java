@@ -49,8 +49,11 @@ package "业务层 business" as B {
     - router : OrderRouter
     - accountManager : AccountManager
     - marketData : MarketDataPublisher
+    - liveOrders : Map
     + submitOrder(...) : SubmitResult
+    + cancelOrder(id) : Order
     - checkFunds(...) : void
+    - reserve(acc, order) : void
     - canMatch(a, b) : boolean
     - settle(...) : void
   }
@@ -89,7 +92,9 @@ package "业务层 business" as B {
       - filledQuantity : int
       - status : OrderStatus
       + fill(q) : void
+      + cancel() : void
       + getRemaining() : int
+      + toCsvRow() : String
     }
     class Trade {
       - price : BigDecimal
@@ -99,9 +104,15 @@ package "业务层 business" as B {
     }
     class Account {
       - cash : BigDecimal
+      - frozenCash : BigDecimal
       - positions : Map
-      + withdraw(a) : void
-      + deposit(a) : void
+      - frozenPositions : Map
+      + reserveCash(a) : void
+      + releaseCash(a) : void
+      + payFromFrozen(reserved, actual) : void
+      + reserveShares(sym, q) : void
+      + releaseShares(sym, q) : void
+      + deliverFromFrozen(sym, q) : void
       + totalEquity(p) : BigDecimal
     }
     class SubmitResult {
@@ -121,6 +132,7 @@ package "业务层 business" as B {
       NEW
       PARTIALLY_FILLED
       FILLED
+      CANCELLED
     }
     class Money {
       + fmt(v) : String
@@ -207,6 +219,8 @@ RT --> ENG : book
 ENG -> AM : require(ownerId)
 AM --> ENG : account
 ENG -> ENG : checkFunds(...)
+ENG -> BUY : reserve 冻结资金或持仓
+note right of ENG : 买单冻结 限价x数量；卖单冻结股数，撤单才解冻
 
 loop remaining > 0
   ENG -> BOOK : peekBest(opposite)
@@ -217,10 +231,10 @@ loop remaining > 0
   ENG -> AM : find(resting.owner)
   AM --> ENG : counterparty
   note right of ENG : 成交价取 resting.getPrice()，即被动方报价
-  ENG -> BUY : withdraw(amount)
+  ENG -> BUY : payFromFrozen(reserved, amount)
+  ENG -> SELL : deliverFromFrozen(...)
   ENG -> SELL : deposit(amount)
   ENG -> BUY : addPosition(...)
-  ENG -> SELL : reducePosition(...)
   opt resting 已全部成交
     ENG -> BOOK : remove(resting)
   end
@@ -230,6 +244,8 @@ end
 opt 仍有剩余，且是限价单
   ENG -> BOOK : add(incoming)
 end
+
+note over ENG : 撤单走另一条路径：remove(order) 后解冻，状态置 CANCELLED
 
 ENG --> UI : SubmitResult
 deactivate ENG

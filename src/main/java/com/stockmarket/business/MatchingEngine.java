@@ -12,7 +12,9 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 
@@ -29,6 +31,12 @@ public class MatchingEngine {
 
     /** 全部成交流水，按发生顺序追加（引擎自己的审计副本） */
     private final List<Trade> tradeLog = new ArrayList<>();
+
+    /** 本次运行提交过的全部订单（含已成交、已撤销），收盘时统一落盘 */
+    private final List<Order> allOrders = new ArrayList<>();
+
+    /** 还挂在订单簿里的订单：订单编号 -> 订单，撤单时用它快速定位 */
+    private final Map<Long, Order> liveOrders = new LinkedHashMap<>();
 
     /** 订单编号分配器 */
     private long nextOrderId = 1L;
@@ -133,8 +141,10 @@ public class MatchingEngine {
         Order incoming = new Order(nextOrderId++, ownerId, symbol, side, type,
                 price, quantity, nextSequence++);
 
-        // ---------- 步骤 1：校验资金 / 持仓 ----------
+        // ---------- 步骤 1：校验资金 / 持仓，并把钱或券冻结起来 ----------
         checkFunds(account, incoming);
+        reserve(account, incoming);
+        allOrders.add(incoming);
 
         List<Trade> trades = new ArrayList<>();
         Side opposite = side.opposite();
@@ -155,7 +165,9 @@ public class MatchingEngine {
             // 3.b 更新数量与账户余额
             Account buyer = (side == Side.BUY) ? account : counterpartyOf(resting);
             Account seller = (side == Side.BUY) ? counterpartyOf(resting) : account;
-            settle(buyer, seller, symbol, dealPrice, tradedQuantity);
+            // 买方为这笔成交预留的单价：就是买方自己那张订单的限价
+            BigDecimal buyerReservedUnit = (side == Side.BUY) ? incoming.getPrice() : resting.getPrice();
+            settle(buyer, seller, symbol, dealPrice, tradedQuantity, buyerReservedUnit);
 
             incoming.fill(tradedQuantity);
             resting.fill(tradedQuantity);
@@ -163,6 +175,7 @@ public class MatchingEngine {
             // 3.b 移除已完全成交的订单
             if (resting.isFilled()) {
                 book.remove(resting);
+                liveOrders.remove(resting.getId());
             }
 
             // 3.b 生成成交记录
@@ -181,11 +194,64 @@ public class MatchingEngine {
         }
 
         // ---------- 步骤 4：仍有剩余的限价单，挂进己方队列 ----------
+        // 注意：剩余部分对应的资金/持仓保持冻结状态，撤单时才解冻
         if (incoming.getRemaining() > 0) {
             book.add(incoming);
+            liveOrders.put(incoming.getId(), incoming);
         }
 
         return new SubmitResult(incoming, trades);
+    }
+
+    // ------------------------------------------------------------------
+    // 撤单
+    // ------------------------------------------------------------------
+
+    /**
+     * 撤销一张还挂在订单簿里的订单，并解冻它占用的资金或持仓。
+     *
+     * <p>步骤和下单正好相反：先从订单簿里摘掉 → 再把冻结的钱/券退回可用 → 最后改状态。
+     * 三步都在同一把锁里，撤单和成交不会互相插队。
+     *
+     * @param orderId 订单编号（下单回执里的 {@code order.getId()}）
+     * @return 被撤销的订单
+     * @throws IllegalArgumentException 订单不存在，或已经成交/撤销过了
+     */
+    public synchronized Order cancelOrder(long orderId) {
+        Order order = liveOrders.get(orderId);
+        if (order == null) {
+            throw new IllegalArgumentException("订单不存在或已经结束，无法撤销：#" + orderId);
+        }
+        if (!order.isActive()) {
+            throw new IllegalArgumentException("订单 #" + orderId
+                    + " 当前状态是 " + order.getStatus() + "，不能撤销");
+        }
+
+        Account account = accountManager.require(order.getOwnerId());
+        OrderBook book = router.require(order.getSymbol());
+
+        book.remove(order);
+
+        int remaining = order.getRemaining();
+        if (order.getSide() == Side.BUY) {
+            account.releaseCash(order.getPrice().multiply(BigDecimal.valueOf(remaining)));
+        } else {
+            account.releaseShares(order.getSymbol(), remaining);
+        }
+
+        order.cancel();
+        liveOrders.remove(orderId);
+        return order;
+    }
+
+    /** 当前还挂在订单簿里的订单（只读），用于界面显示「未完成委托」 */
+    public List<Order> getLiveOrders() {
+        return List.copyOf(liveOrders.values());
+    }
+
+    /** 本次运行提交过的全部订单（只读），收盘时用来生成 orders.csv */
+    public List<Order> getAllOrders() {
+        return Collections.unmodifiableList(allOrders);
     }
 
     // ------------------------------------------------------------------
@@ -232,13 +298,41 @@ public class MatchingEngine {
         return incoming.getSide() == Side.BUY ? cmp >= 0 : cmp <= 0;
     }
 
-    /** 资金与持仓的划转：买方付钱拿股票，卖方给股票收钱 */
+    /**
+     * 冻结：买单冻结「限价 x 数量」的现金，卖单冻结全部股数。
+     *
+     * <p>买单按<b>限价</b>冻结是保守做法——实际成交价只会更低（被动方定价），
+     * 多冻的部分在成交时退回，所以不会占用户便宜，只是确保绝不透支。
+     */
+    private void reserve(Account account, Order order) {
+        if (order.getSide() == Side.BUY) {
+            account.reserveCash(order.getPrice().multiply(BigDecimal.valueOf(order.getQuantity())));
+        } else {
+            account.reserveShares(order.getSymbol(), order.getQuantity());
+        }
+    }
+
+    /**
+     * 资金与持仓的划转：买方付钱拿股票，卖方给股票收钱。
+     *
+     * <p>和「直接改余额」的旧写法比，这里所有动作都走冻结：
+     * <ol>
+     *   <li>买方从冻结里扣掉预留额度，多冻的差价退回可用；</li>
+     *   <li>卖方的股票从冻结里交割出去；</li>
+     *   <li>收到的货款进卖方可用现金，买到的股票进买方可用持仓。</li>
+     * </ol>
+     *
+     * @param buyerReservedUnitPrice 买方当初挂单时的限价（用来算这笔成交预留了多少钱）
+     */
     private void settle(Account buyer, Account seller, String symbol,
-                        BigDecimal price, int quantity) {
-        BigDecimal amount = price.multiply(BigDecimal.valueOf(quantity));
-        buyer.withdraw(amount);
-        seller.deposit(amount);
+                        BigDecimal dealPrice, int quantity, BigDecimal buyerReservedUnitPrice) {
+        BigDecimal actualAmount = dealPrice.multiply(BigDecimal.valueOf(quantity));
+        BigDecimal reservedAmount = buyerReservedUnitPrice.multiply(BigDecimal.valueOf(quantity));
+
+        buyer.payFromFrozen(reservedAmount, actualAmount);
+        seller.deliverFromFrozen(symbol, quantity);
+
+        seller.deposit(actualAmount);
         buyer.addPosition(symbol, quantity);
-        seller.reducePosition(symbol, quantity);
     }
 }
