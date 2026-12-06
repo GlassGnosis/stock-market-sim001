@@ -1,0 +1,9 @@
+# Windows 批处理必须是 CRLF：cmd.exe 解析纯 LF 的 .bat 时，
+# goto / 标签定位可能失效，双击后一闪就退。
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# 源码与文档统一 LF，避免整文件 diff
+*.java text eol=lf
+*.md   text eol=lf
+*.properties text eol=lf
