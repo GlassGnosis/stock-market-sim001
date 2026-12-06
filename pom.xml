@@ -17,6 +17,8 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <junit.version>5.10.2</junit.version>
+        <!-- JavaFX：图形界面用，版本与 lib/javafx 里的一致 -->
+        <javafx.version>17.0.13</javafx.version>
         <!-- PlantUML：把 docs/uml 下的 .puml 文本渲染成 UML 图片 -->
         <plantuml.version>1.2025.4</plantuml.version>
     </properties>
@@ -36,6 +38,19 @@
             <groupId>net.sourceforge.plantuml</groupId>
             <artifactId>plantuml</artifactId>
             <version>${plantuml.version}</version>
+        </dependency>
+
+        <!-- 图形界面。classpath 模式下也能跑，因为入口是普通的 GuiLauncher 而不是
+             Application 子类；Maven 会按当前系统自动带上 win/linux/mac 的平台包。 -->
+        <dependency>
+            <groupId>org.openjfx</groupId>
+            <artifactId>javafx-controls</artifactId>
+            <version>${javafx.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.openjfx</groupId>
+            <artifactId>javafx-swing</artifactId>
+            <version>${javafx.version}</version>
         </dependency>
     </dependencies>
 
