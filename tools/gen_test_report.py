@@ -5,7 +5,7 @@ import io
 import xml.etree.ElementTree as ET
 
 OUT = r"C:\Users\TX\Desktop\JAVA作业\其他\测试报告.html"
-RUN_TIME = "2026-11-11 23:15"
+RUN_TIME = "2026-12-06 17:10"
 ENV = "Java 17 · JUnit 5.10.2 · JUnit Platform Console Standalone 1.10.2 · Windows 11 · UTF-8"
 
 # 方法名 -> (分组, 验证的规则, 一句话说明)
@@ -39,6 +39,28 @@ CASES = {
     "rejectInvalidQuantity": ("异常校验", "非法数量被拒绝", "数量为 0 或负数，抛 IllegalArgumentException"),
     # ---- 数据层 ----
     "orderCanBeExportedAsCsvRow": ("数据层导出", "订单可导出 CSV 行", "字段数与表头一致，数据层只收字符串"),
+    # ---- 盘口快照与自成交 ----
+    "snapshotReturnsDepthInPriorityOrder": ("盘口快照", "卖低买高、各取一端", "卖盘价低在前、买盘价高在前，bestAsk/bestBid/价差都对"),
+    "snapshotMergesSamePriceLevel": ("盘口快照", "同价合并成一档", "两张同价卖单合成一档，数量相加、订单数记 2"),
+    "snapshotLimitsLevels": ("盘口快照", "只取前 N 档", "挂了 8 档，要 3 档就只返回 3 档"),
+    "emptyBookIsSafe": ("盘口快照", "空盘口不抛异常", "最优价和价差都返回 null，界面照常刷新"),
+    "recentTradesReturnsTail": ("盘口快照", "成交快照取尾部", "5 笔成交取最近 3 笔，最新的排在最后"),
+    "sameAccountDoesNotTradeWithItself": ("盘口快照", "自成交防范", "同一账户的买卖单不撮合，既不成交也不动订单簿"),
+    "stillMatchesOtherAccounts": ("盘口快照", "跳过自己的单还能成交", "略过自己的卖单后，仍能吃到别人的"),
+    # ---- 智能体 ----
+    "parseBuy": ("智能体与模型", "解析 BUY 指令", "「BUY 175.50 100」变成买入 175.50 一百股"),
+    "parseSell": ("智能体与模型", "解析 SELL 指令", "「SELL 176.20 50」变成卖出"),
+    "parseChinese": ("智能体与模型", "中文指令也认", "「买入 175.50 100」同样能解析"),
+    "parseHold": ("智能体与模型", "HOLD 不下单", "模型说不动、说空话、返回空串，都不能变成订单"),
+    "parseRejectsUnsafeValues": ("智能体与模型", "拦住离谱数值", "数量超上限、价格为 0、数量为 0 一律丢弃"),
+    "parseToleratesNoise": ("智能体与模型", "容忍多余文字", "模型多说了几句，只要中间有一行指令就能取出来"),
+    "extractContent": ("智能体与模型", "取 JSON 的 content", "从 OpenAI 格式回复里取出正文"),
+    "extractEscapedContent": ("智能体与模型", "还原转义字符", "回复里的引号和换行要还原，不能缺字"),
+    "extractMissingContent": ("智能体与模型", "缺字段要报错", "没有 content 时抛异常，而不是返回空串"),
+    "marketMakerFollowsInventory": ("智能体与模型", "做市商按库存报价", "持仓多就卖、没持仓就买"),
+    "noMarketDataMeansNoDecision": ("智能体与模型", "没行情不动手", "开盘前三个策略都返回 null，不会瞎下单"),
+    "runnerExecutesDecision": ("智能体与模型", "调度器执行决策", "决策变成真实订单，并留下一条成功日志"),
+    "runnerCapturesRejection": ("智能体与模型", "下单被拒不崩", "资金不够时记一条失败日志，异常不抛给上层"),
 }
 
 CLASS_OF = {}
@@ -52,12 +74,18 @@ for method in CASES:
                     "restingSellOrderPreventsOverSelling", "cannotCancelFinishedOrUnknownOrder",
                     "cancelOnlyReleasesTheRemainingPart", "orderCanBeExportedAsCsvRow"):
         CLASS_OF[method] = "OrderLifecycleTest"
+    elif method.startswith(("snapshot", "emptyBook", "recentTrades", "sameAccount", "stillMatches")):
+        CLASS_OF[method] = "BookSnapshotTest"
+    elif method.startswith(("parse", "extract", "marketMaker", "noMarket", "runner")):
+        CLASS_OF[method] = "AgentDecisionTest"
     else:
         CLASS_OF[method] = "MatchingEngineTest"
 
-GROUP_ORDER = ["撮合规则", "账户与冻结", "订单生命周期", "异常校验", "数据层导出"]
+GROUP_ORDER = ["撮合规则", "账户与冻结", "订单生命周期", "异常校验", "数据层导出",
+               "盘口快照", "智能体与模型"]
 TAG_CLASS = {"撮合规则": "t-rule", "账户与冻结": "t-freeze",
-             "订单生命周期": "t-life", "异常校验": "t-guard", "数据层导出": "t-io"}
+             "订单生命周期": "t-life", "异常校验": "t-guard", "数据层导出": "t-io",
+             "盘口快照": "t-rule", "智能体与模型": "t-life"}
 
 
 def load_results():

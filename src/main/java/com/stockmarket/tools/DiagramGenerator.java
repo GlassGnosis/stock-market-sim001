@@ -30,7 +30,7 @@ skinparam ranksep 28
 hide empty members
 hide circle
 
-title 图 3.2  三层架构类图（表示层 / 业务层 / 数据层）
+title 图 3.2  类图（表示层 / 业务层 / 智能体 / 数据层）
 
 package "表示层 presentation" as P {
   class ConsoleView {
@@ -41,6 +41,22 @@ package "表示层 presentation" as P {
   }
   class MarketSimulation {
     + main(args) : void
+  }
+  class SimpleDemo {
+    + main(args) : void
+  }
+  class AgentDemo {
+    + main(args) : void
+  }
+  class SimulationSetup {
+    + engine : MatchingEngine
+    + runner : AgentRunner
+  }
+  package "图形界面 gui" as G {
+    class GuiLauncher
+    class StockMarketApp
+    class DepthBoard
+    class OrderDialog
   }
 }
 
@@ -140,6 +156,38 @@ package "业务层 business" as B {
   }
 }
 
+package "智能体 agent" as A {
+  interface TradingAgent {
+    + id() : String
+    + symbol() : String
+    + decide() : AgentDecision
+    + onMarketData(e) : void
+  }
+  abstract class AbstractRuleAgent {
+    # priceHistory : List
+    + decide() : AgentDecision
+    # doDecide() : AgentDecision
+    # average(n) : BigDecimal
+  }
+  class TrendFollowerAgent
+  class MeanReversionAgent
+  class MarketMakerAgent
+  class NoiseTraderAgent
+  class LlmTradingAgent {
+    - client : LlmClient
+    + parse(answer) : AgentDecision
+  }
+  interface LlmClient {
+    + chat(prompt) : String
+  }
+  class AgentRunner {
+    - threads : List
+    + start() : void
+    + stop() : void
+    + actOnce(a) : LogEntry
+  }
+}
+
 package "数据层 data" as D {
   class IOManager {
     - outputDir : Path
@@ -171,12 +219,33 @@ SubmitResult o-- Trade : 本次成交
 HistoryRecorder *-- IOManager
 PerformanceTracker ..> Account : 算权益
 
+AbstractRuleAgent ..|> TradingAgent
+TrendFollowerAgent --|> AbstractRuleAgent
+MeanReversionAgent --|> AbstractRuleAgent
+MarketMakerAgent --|> AbstractRuleAgent
+NoiseTraderAgent --|> AbstractRuleAgent
+LlmTradingAgent --|> AbstractRuleAgent
+LlmTradingAgent ..> LlmClient
+AgentRunner o-- "1..*" TradingAgent : 每个一条线程
+AgentRunner ..> MatchingEngine : 下单
+TradingAgent ..> MarketDataPublisher : 订阅行情
+SimulationSetup ..> MatchingEngine
+SimulationSetup ..> AgentRunner
+StockMarketApp ..> SimulationSetup
+StockMarketApp ..> DepthBoard
+
 ' 仅用于控制布局：让数据层排在业务层下方（没有语义）
 B -[hidden]down-> D
 
 note bottom of Config
   数据层不引用任何业务类
   只收发 String 与 Path
+end note
+
+note bottom of TradingAgent
+  智能体不是第四层，
+  它是业务层的调用者：
+  订阅行情、做决策、下单
 end note
 @enduml
 """;
@@ -254,7 +323,62 @@ UI -> REC : record(csvRow)
 @enduml
 """;
 
-    // 运行入口：把上面两张图渲染成 PNG，存到「桌面 / JAVA作业」
+    // 图 3：多智能体并发下单
+    private static final String AGENT_SEQUENCE = """
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam sequenceMessageAlign left
+autonumber
+
+title 图 3.5  三个智能体并发下单：想是并行的，成交是排队的
+
+box "调度"
+participant "AgentRunner" as RUN
+end box
+
+box "智能体线程"
+participant "趋势线程" as T1
+participant "均值线程" as T2
+participant "做市线程" as T3
+end box
+
+box "业务层"
+participant "MatchingEngine" as ENG
+participant "OrderBook" as BOOK
+participant "Account" as ACC
+participant "MarketDataPublisher" as PUB
+end box
+
+RUN -> T1 : 启动，每 2 秒一轮
+RUN -> T2 : 启动，每 2 秒一轮
+RUN -> T3 : 启动，每 2 秒一轮
+
+T1 -> ENG : submitOrder(BUY ...)
+activate ENG
+T2 -> ENG : submitOrder(SELL ...)
+note right of ENG : 方法是 synchronized，\\n同一时刻只有一个线程能进来
+T3 -> ENG : submitOrder(BUY ...)
+note right of ENG : 另外两个在锁上排队\\n所以「想」是并行的，「成交」是串行的
+
+ENG -> ACC : reserveCash 或 reserveShares
+ENG -> BOOK : peekBestExcluding(对侧, 自己)
+BOOK --> ENG : 对手单
+note right of BOOK : 跳过同账户的单，防止左手倒右手
+ENG -> ACC : payFromFrozen / deliverFromFrozen
+ENG -> BOOK : remove(吃完的那张)
+ENG -> PUB : publish(最新价)
+deactivate ENG
+
+PUB -> T1 : onMarketData
+PUB -> T2 : onMarketData
+PUB -> T3 : onMarketData
+note over T1, T3 : 各自更新价格历史，下一轮决策用
+@enduml
+""";
+
+    // 运行入口：把上面几张图渲染成 PNG，存到「桌面 / JAVA作业」
     public static void main(String[] args) throws IOException {
         System.setProperty("java.awt.headless", "true");   // 没有图形界面时也能画图
         System.setOut(new PrintStream(System.out, true, StandardCharsets.UTF_8));   // 防止中文路径乱码
@@ -264,8 +388,9 @@ UI -> REC : record(csvRow)
 
         render(CLASS_DIAGRAM, out.resolve("UML图.png"));
         render(SEQUENCE_DIAGRAM, out.resolve("时序图.png"));
+        render(AGENT_SEQUENCE, out.resolve("智能体时序图.png"));
 
-        System.out.println("两张图已生成：" + out.toAbsolutePath());
+        System.out.println("三张图已生成：" + out.toAbsolutePath());
     }
 
     // 把一段 PlantUML 文字渲染成 PNG 文件

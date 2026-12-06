@@ -13,10 +13,21 @@ if not exist target\junit-console.jar (
     echo ERROR: target\junit-console.jar not found
     goto fail
 )
+if not exist lib\javafx (
+    echo ERROR: JavaFX runtime not found: lib\javafx
+    echo        The GUI classes need it to compile. See the docs folder.
+    goto fail
+)
 dir /s /b src\main\java\*.java > target\sources.txt
-javac --release 17 -encoding UTF-8 -cp "target\junit-console.jar;docs\uml\tools\plantuml.jar" -d target\classes @target\sources.txt
+set "SRC_LIST=target\sources.txt"
+if not exist docs\uml\tools\plantuml.jar (
+    echo       note: plantuml.jar missing, skipping DiagramGenerator
+    findstr /v /c:"DiagramGenerator" target\sources.txt > target\sources-nopuml.txt
+    set "SRC_LIST=target\sources-nopuml.txt"
+)
+javac --release 17 -encoding UTF-8 --module-path lib\javafx --add-modules javafx.controls,javafx.swing -cp "target\junit-console.jar;docs\uml\tools\plantuml.jar" -d target\classes @%SRC_LIST%
 if errorlevel 1 goto fail
-rem 配置文件也要进 target\classes，否则 Config 在类路径上找不到它
+rem config.properties must also land in target\classes, or Config cannot find it
 xcopy src\main\resources\config.properties target\classes\ /Y >nul
 echo       OK
 
