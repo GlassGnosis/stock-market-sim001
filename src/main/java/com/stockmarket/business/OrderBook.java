@@ -1,12 +1,15 @@
 package com.stockmarket.business;
 
+import com.stockmarket.business.model.DepthLevel;
 import com.stockmarket.business.model.Order;
 import com.stockmarket.business.model.Side;
 import com.stockmarket.business.model.Money;
 
 import java.math.BigDecimal;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -111,6 +114,58 @@ public class OrderBook {
             }
         }
         return sum;
+    }
+
+    /**
+     * 取某一侧的「最优订单」，但跳过同一个账户挂的单。
+     *
+     * <p>用来防自成交：如果不跳过，一个账户挂的买单可能撞上自己挂的卖单，
+     * 账面上多出一笔成交，实际上钱和股票都是自己的，纯属空转。
+     * 真实交易所把这条叫「自成交防范（Self-Trade Prevention）」。
+     *
+     * <p>实现上是从最优档往后逐档找，碰到自己的单就略过——
+     * 正常情况下第一个就命中，只有出现自成交时才会多走几步。
+     *
+     * @param side       哪一侧
+     * @param ownerId    要排除的账户
+     * @return 找不到返回 null
+     */
+    public Order peekBestExcluding(Side side, String ownerId) {
+        for (Map.Entry<BigDecimal, ArrayDeque<Order>> entry : bookOf(side).entrySet()) {
+            for (Order order : entry.getValue()) {
+                if (ownerId == null || !ownerId.equals(order.getOwnerId())) {
+                    return order;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 取某一侧的前 N 档，按该侧自己的优先顺序（卖盘价低在前、买盘价高在前）。
+     *
+     * <p>界面画盘口用的就是这个。和 {@code depthAsText()} 的区别是：
+     * 一个返回结构化的数据，一个返回给人看的字符串。
+     *
+     * @param levels 最多取几档；小于等于 0 时返回空列表
+     */
+    public List<DepthLevel> depth(Side side, int levels) {
+        List<DepthLevel> result = new ArrayList<>();
+        if (levels <= 0) {
+            return result;
+        }
+        int index = 0;
+        for (Map.Entry<BigDecimal, ArrayDeque<Order>> entry : bookOf(side).entrySet()) {
+            if (index++ >= levels) {
+                break;
+            }
+            int quantity = 0;
+            for (Order order : entry.getValue()) {
+                quantity += order.getRemaining();
+            }
+            result.add(new DepthLevel(entry.getKey(), quantity, entry.getValue().size()));
+        }
+        return result;
     }
 
     /** 买卖价差（Spread）= 最优卖价 - 最优买价；任一侧为空返回 null */

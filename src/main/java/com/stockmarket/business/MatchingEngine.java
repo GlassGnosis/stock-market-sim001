@@ -1,6 +1,7 @@
 package com.stockmarket.business;
 
 import com.stockmarket.business.model.Account;
+import com.stockmarket.business.model.BookSnapshot;
 import com.stockmarket.business.model.Money;
 import com.stockmarket.business.model.Order;
 import com.stockmarket.business.model.OrderType;
@@ -109,6 +110,47 @@ public class MatchingEngine {
         return tradeLog.size();
     }
 
+    /**
+     * 最近 N 笔成交的<b>快照</b>。
+     *
+     * <p>和 {@code getTradeLog()} 的区别：那个返回的是内部列表的只读视图，
+     * 边遍历边有新成交就会抛并发修改异常。界面每隔几十毫秒刷一次，
+     * 和多线程下的智能体同时跑，必须复制一份出来再遍历。
+     */
+    public synchronized List<Trade> recentTrades(int limit) {
+        int size = tradeLog.size();
+        if (limit <= 0 || size == 0) {
+            return List.of();
+        }
+        int from = Math.max(0, size - limit);
+        return List.copyOf(tradeLog.subList(from, size));
+    }
+
+    /**
+     * 取一只股票的盘口快照（前 N 档 + 最新价 + 价差）。
+     *
+     * <p>界面只调这一个方法，不直接碰 {@code OrderBook}——
+     * 撮合引擎的锁顺手把「读盘口」和「改盘口」隔开了。
+     */
+    public synchronized BookSnapshot snapshot(String symbol, int levels) {
+        OrderBook book = router.require(symbol);
+        return new BookSnapshot(symbol,
+                book.depth(Side.SELL, levels),
+                book.depth(Side.BUY, levels),
+                marketData.lastPrice(symbol),
+                book.spread());
+    }
+
+    /** 全部股票的最新价（只读副本） */
+    public synchronized Map<String, BigDecimal> lastPrices() {
+        return marketData.lastPrices();
+    }
+
+    /** 某只股票的最新成交价；从未成交过返回 null */
+    public synchronized BigDecimal lastPrice(String symbol) {
+        return marketData.lastPrice(symbol);
+    }
+
     // ------------------------------------------------------------------
     // 核心：提交订单并撮合
     // ------------------------------------------------------------------
@@ -151,7 +193,8 @@ public class MatchingEngine {
 
         // ---------- 步骤 2 与 3：找到对侧队列，循环撮合 ----------
         while (incoming.getRemaining() > 0) {
-            Order resting = book.peekBest(opposite);      // 3.a 对侧最优订单
+            // 3.a 取对侧最优订单；跳过自己挂的单，防止左手倒右手
+            Order resting = book.peekBestExcluding(opposite, ownerId);
             if (resting == null) {
                 break;                                    // 对侧已无订单
             }

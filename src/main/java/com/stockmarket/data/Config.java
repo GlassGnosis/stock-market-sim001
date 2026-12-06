@@ -125,6 +125,16 @@ public final class Config {
         return PROPS.getProperty("llm.endpoint", "").trim();
     }
 
+    /** 模型名，默认给 DeepSeek 的对话模型 */
+    public static String llmModel() {
+        return PROPS.getProperty("llm.model", "deepseek-chat").trim();
+    }
+
+    /** 配了 key 才启用大模型交易员，没配就用规则策略 */
+    public static boolean llmReady() {
+        return !llmApiKey().isBlank() && !llmEndpoint().isBlank();
+    }
+
     public static long llmRateLimitMillis() {
         return Long.parseLong(PROPS.getProperty("llm.rate.limit.ms", "1000").trim());
     }
