@@ -63,8 +63,21 @@ public class StockMarketApp extends Application {
     private String currentSymbol;
     private long lastTradeSequence = 0;
 
+    /**
+     * 我自己在对话框里下过的单号。
+     *
+     * <p>成交记录里本来就带买卖双方的订单号（{@code Trade.getBuyOrderId()}），
+     * 所以「这笔成交是不是我这单吃出来的」不需要业务层额外配合，
+     * 界面记住自己下过的单号，比对一下就行。
+     */
+    private final java.util.Set<Long> myOrderIds = new java.util.LinkedHashSet<>();
+
+    private Stage stage;
+    private TabPane tabs;
+
     private final DepthBoard depthBoard = new DepthBoard();
     private final TableView<Trade> tradeTable = new TableView<>();
+    private final TableView<MyOrderRow> myOrderTable = new TableView<>();
     private final TableView<Order> orderTable = new TableView<>();
     private final TableView<AccountRow> accountTable = new TableView<>();
     private final TableView<String[]> rankTable = new TableView<>();
@@ -92,8 +105,20 @@ public class StockMarketApp extends Application {
                               String positions, String equity, String rate) {
     }
 
+    /**
+     * 「我的委托」表格的一行：一张手动单的成交总结。
+     *
+     * <p>{@code average} 是这张单所有成交的加权均价（总金额 ÷ 总股数），
+     * 和 {@code price}（委托价）不是一回事——吃了几档才会有差别。
+     */
+    private record MyOrderRow(String id, String side, String price, String quantity,
+                              String deals, String filled, String average,
+                              String remaining, String status) {
+    }
+
     @Override
     public void start(Stage stage) {
+        this.stage = stage;
         setup = new SimulationSetup(2000);
         engine = setup.engine;
         runner = setup.runner;
@@ -233,23 +258,38 @@ public class StockMarketApp extends Application {
         tradeTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         tradeTable.setStyle("-fx-font-size: 12.5px;");
         tradeTable.getColumns().addAll(List.of(
-                col("价格", 90, t -> Widgets.money(t.getPrice())),
-                col("数量", 70, t -> t.getQuantity() + " 股"),
-                col("买方", 110, Trade::getBuyerId),
-                col("卖方", 110, Trade::getSellerId),
-                col("股票", 80, Trade::getSymbol)));
+                col("价格", 82, t -> Widgets.money(t.getPrice())),
+                col("数量", 62, t -> t.getQuantity() + " 股"),
+                col("我的单", 68, this::myOrderTagOf),
+                col("买方", 104, Trade::getBuyerId),
+                col("卖方", 104, Trade::getSellerId),
+                col("股票", 58, Trade::getSymbol)));
+
+        // 自己下的单吃出来的成交，整行铺一层淡黄底：
+        // 几十行流水里，"我这一单吃了哪几笔"要能一眼挑出来。
+        tradeTable.setRowFactory(view -> new javafx.scene.control.TableRow<>() {
+            @Override
+            protected void updateItem(Trade item, boolean empty) {
+                super.updateItem(item, empty);
+                setStyle(item != null && isMyTrade(item)
+                        ? "-fx-background-color: #fff7e6;" : "");
+            }
+        });
 
         buildOrderTable();
+        buildMyOrderTable();
         logView.setStyle("-fx-font-size: 11.5px; -fx-background-color: transparent;");
 
-        TabPane tabs = new TabPane();
+        tabs = new TabPane();
         Tab tapeTab = new Tab("成交明细", tradeTable);
         tapeTab.setClosable(false);
+        Tab mineTab = new Tab("我的委托", myOrderTable);
+        mineTab.setClosable(false);
         Tab orderTab = new Tab("未完成委托", orderTable);
         orderTab.setClosable(false);
         Tab logTab = new Tab("智能体日志", logView);
         logTab.setClosable(false);
-        tabs.getTabs().addAll(tapeTab, orderTab, logTab);
+        tabs.getTabs().addAll(tapeTab, mineTab, orderTab, logTab);
         VBox.setVgrow(tabs, Priority.ALWAYS);
 
         VBox column = new VBox(10, depthCard, Widgets.card("交易流水", tabs));
@@ -267,6 +307,28 @@ public class StockMarketApp extends Application {
                 col("价格", 90, o -> Widgets.money(o.getPrice())),
                 col("剩余", 70, o -> o.getRemaining() + " 股"),
                 col("股票", 80, Order::getSymbol)));
+    }
+
+    /**
+     * 「我的委托」：每张手动单一行，把这张单的成交情况汇总在一行里。
+     *
+     * <p>和「成交明细」正好是两个视角：那边是一笔一笔的流水，
+     * 这边是「我这一单最后打成什么样」——成交几笔、均价多少、还剩多少。
+     */
+    private void buildMyOrderTable() {
+        myOrderTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        myOrderTable.setStyle("-fx-font-size: 12.5px;");
+        myOrderTable.getColumns().addAll(List.of(
+                col("单号", 56, MyOrderRow::id),
+                col("方向", 46, MyOrderRow::side),
+                col("委托价", 78, MyOrderRow::price),
+                col("数量", 54, MyOrderRow::quantity),
+                col("笔数", 48, MyOrderRow::deals),
+                col("已成交", 62, MyOrderRow::filled),
+                col("成交均价", 82, MyOrderRow::average),
+                col("剩余", 56, MyOrderRow::remaining),
+                col("状态", 72, MyOrderRow::status)));
+        myOrderTable.setPlaceholder(Widgets.caption("还没有手动下单。点顶部的「下单」下一张试试。"));
     }
 
     private VBox buildRightColumn() {
@@ -365,6 +427,7 @@ public class StockMarketApp extends Application {
             java.util.Collections.reverse(recent);
             tradeTable.setItems(FXCollections.observableArrayList(recent));
             orderTable.setItems(FXCollections.observableArrayList(engine.getLiveOrders()));
+            refreshMyOrders();
 
             // 5. 账户与排名
             refreshAccounts(lastPrices);
@@ -485,11 +548,97 @@ public class StockMarketApp extends Application {
             return;
         }
         new OrderDialog(engine, currentSymbol).showAndWait().ifPresent(result -> {
-            refresh();
-            if (result != null) {
-                logView.getItems().add(0, "· 手动下单 " + result);
+            if (result == null) {
+                return;
             }
+            // 记住单号：之后每一笔成交都能靠它认回「这是我这单吃出来的」
+            myOrderIds.add(result.getOrder().getId());
+            refresh();
+            logView.getItems().add(0, "· 订单 #" + result.getOrder().getId()
+                    + " 产生 " + result.getTrades().size() + " 笔成交");
+            OrderReceiptDialog.show(stage, result);
         });
+    }
+
+    // ------------------------------------------------------------------
+    // 我的委托
+    // ------------------------------------------------------------------
+
+    /**
+     * 重建「我的委托」表格。
+     *
+     * <p>成交流水里带着买卖双方的订单号，把属于我的那几笔挑出来按订单分组，
+     * 就能算出每张单成交了几笔、均价多少。用 {@code recentTrades} 而不是
+     * {@code getTradeLog}"：前者是快照，后者是内部列表的只读视图，
+     * 后台线程正在成交时遍历会抛并发修改异常。
+     */
+    private void refreshMyOrders() {
+        if (myOrderIds.isEmpty()) {
+            myOrderTable.setItems(FXCollections.observableArrayList());
+            return;
+        }
+
+        Map<Long, List<Trade>> tradesByOrder = new HashMap<>();
+        for (Trade trade : engine.recentTrades(500)) {
+            if (myOrderIds.contains(trade.getBuyOrderId())) {
+                tradesByOrder.computeIfAbsent(trade.getBuyOrderId(), k -> new ArrayList<>()).add(trade);
+            }
+            if (myOrderIds.contains(trade.getSellOrderId())) {
+                tradesByOrder.computeIfAbsent(trade.getSellOrderId(), k -> new ArrayList<>()).add(trade);
+            }
+        }
+
+        List<MyOrderRow> rows = new ArrayList<>();
+        for (Order order : engine.getAllOrders()) {
+            if (!myOrderIds.contains(order.getId())) {
+                continue;
+            }
+            List<Trade> deals = tradesByOrder.getOrDefault(order.getId(), List.of());
+            int filled = deals.stream().mapToInt(Trade::getQuantity).sum();
+            BigDecimal amount = deals.stream().map(Trade::amount)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            String average = filled == 0 ? "—"
+                    : Widgets.money(amount.divide(BigDecimal.valueOf(filled), 2,
+                    java.math.RoundingMode.HALF_UP));
+
+            rows.add(new MyOrderRow(
+                    "#" + order.getId(),
+                    order.getSide() == Side.BUY ? "买入" : "卖出",
+                    Widgets.money(order.getPrice()),
+                    String.valueOf(order.getQuantity()),
+                    deals.size() + " 笔",
+                    filled + " 股",
+                    average,
+                    order.getRemaining() + " 股",
+                    statusText(order.getStatus())));
+        }
+        java.util.Collections.reverse(rows);
+        myOrderTable.setItems(FXCollections.observableArrayList(rows));
+    }
+
+    /** 成交明细里「我的单」那一列：属于我的成交显示单号，否则留空 */
+    private String myOrderTagOf(Trade trade) {
+        if (myOrderIds.contains(trade.getBuyOrderId())) {
+            return "#" + trade.getBuyOrderId();
+        }
+        if (myOrderIds.contains(trade.getSellOrderId())) {
+            return "#" + trade.getSellOrderId();
+        }
+        return "";
+    }
+
+    private boolean isMyTrade(Trade trade) {
+        return myOrderIds.contains(trade.getBuyOrderId())
+                || myOrderIds.contains(trade.getSellOrderId());
+    }
+
+    private static String statusText(com.stockmarket.business.model.OrderStatus status) {
+        return switch (status) {
+            case FILLED -> "全部成交";
+            case PARTIALLY_FILLED -> "部分成交";
+            case CANCELLED -> "已撤销";
+            default -> "挂单等待";
+        };
     }
 
     private void cancelSelected() {

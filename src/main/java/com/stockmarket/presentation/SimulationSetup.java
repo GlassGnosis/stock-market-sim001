@@ -88,13 +88,22 @@ public final class SimulationSetup {
         engine.submitOrder(HUMAN_B, mainSymbol, Side.BUY, new BigDecimal("175.00"), 100);
         engine.submitOrder(HUMAN_B, mainSymbol, Side.BUY, new BigDecimal("174.80"), 80);
 
-        // 另外两只：各挂一档卖单，展示「每只股票一本独立订单簿」
+        // 另外两只：挂成多档卖单。一来展示「每只股票一本独立订单簿」，
+        // 二来让「一张买单连吃几档」在界面上真的看得见：
+        // B 手上 GOOGL 100 股、TSLA 150 股，按每档 50 股拆开，档与档差 0.4%。
+        // 如果只挂一档 100 股，A 无论买多少都只成交一笔，回执上就看不出分层。
         List<String> symbols = new ArrayList<>(engine.getSymbols());
         for (int i = 1; i < symbols.size(); i++) {
             String symbol = symbols.get(i);
+            int holding = i == 1 ? 100 : 150;
             BigDecimal open = Config.initialPrice(symbol);
-            BigDecimal ask = open.multiply(new BigDecimal("1.005")).setScale(2, RoundingMode.HALF_UP);
-            engine.submitOrder(HUMAN_B, symbol, Side.SELL, ask, 100);
+            int levels = holding / 50;
+            for (int level = 0; level < levels; level++) {
+                BigDecimal ask = open
+                        .multiply(BigDecimal.valueOf(1.005 + 0.004 * level))
+                        .setScale(2, RoundingMode.HALF_UP);
+                engine.submitOrder(HUMAN_B, symbol, Side.SELL, ask, 50);
+            }
         }
     }
 
