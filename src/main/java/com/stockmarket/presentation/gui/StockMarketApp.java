@@ -73,7 +73,6 @@ public class StockMarketApp extends Application {
     private final java.util.Set<Long> myOrderIds = new java.util.LinkedHashSet<>();
 
     private Stage stage;
-    private TabPane tabs;
 
     private final DepthBoard depthBoard = new DepthBoard();
     private final TableView<Trade> tradeTable = new TableView<>();
@@ -280,7 +279,7 @@ public class StockMarketApp extends Application {
         buildMyOrderTable();
         logView.setStyle("-fx-font-size: 11.5px; -fx-background-color: transparent;");
 
-        tabs = new TabPane();
+        TabPane tabs = new TabPane();
         Tab tapeTab = new Tab("成交明细", tradeTable);
         tapeTab.setClosable(false);
         Tab mineTab = new Tab("我的委托", myOrderTable);
