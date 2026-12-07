@@ -39,3 +39,7 @@ build/
 .DS_Store
 ### PlantUML 渲染工具（本地用，不进仓库）
 docs/uml/tools/
+
+# JVM 崩溃日志（本地调试产物）
+hs_err_pid*.log
+replay_pid*.log
