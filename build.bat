@@ -1,5 +1,6 @@
 @echo off
 chcp 65001 >nul
+setlocal enabledelayedexpansion
 rem Compile all sources. GUI parts need JavaFX on the module path.
 cd /d "%~dp0"
 
@@ -10,7 +11,17 @@ if not exist lib\javafx (
     exit /b 1
 )
 
-dir /s /b src\main\java\*.java > target\sources.txt
+rem javac's @argfile has two traps:
+rem   1) it splits on spaces, so every path must be quoted
+rem   2) it treats backslash as escape, so C:\Users becomes C:Users
+rem With a project path like "...\1.xxx (Maven)\stock-sim" both traps fire and
+rem javac reports "invalid flag" or "file not found". Hence quotes + forward slashes.
+(
+    for /f "delims=" %%f in ('dir /s /b src\main\java\*.java') do (
+        set "P=%%f"
+        echo "!P:\=/!"
+    )
+) > target\sources.txt
 
 rem DiagramGenerator needs PlantUML. That jar is not in the repo, so when it is
 rem missing we drop just that one class and compile everything else.

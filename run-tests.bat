@@ -1,5 +1,6 @@
 @echo off
 chcp 65001 >nul
+setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
 echo ========================================
@@ -18,7 +19,13 @@ if not exist lib\javafx (
     echo        The GUI classes need it to compile. See the docs folder.
     goto fail
 )
-dir /s /b src\main\java\*.java > target\sources.txt
+rem quoted + forward slashes, see the note in build.bat
+(
+    for /f "delims=" %%f in ('dir /s /b src\main\java\*.java') do (
+        set "P=%%f"
+        echo "!P:\=/!"
+    )
+) > target\sources.txt
 set "SRC_LIST=target\sources.txt"
 if not exist docs\uml\tools\plantuml.jar (
     echo       note: plantuml.jar missing, skipping DiagramGenerator
@@ -33,7 +40,12 @@ echo       OK
 
 echo [2/3] Compiling test sources ...
 if not exist target\test-classes mkdir target\test-classes
-dir /s /b src\test\java\*.java > target\test-sources.txt
+(
+    for /f "delims=" %%f in ('dir /s /b src\test\java\*.java') do (
+        set "P=%%f"
+        echo "!P:\=/!"
+    )
+) > target\test-sources.txt
 javac --release 17 -encoding UTF-8 -cp "target\classes;target\junit-console.jar" -d target\test-classes @target\test-sources.txt
 if errorlevel 1 goto fail
 echo       OK
