@@ -30,7 +30,7 @@ skinparam ranksep 28
 hide empty members
 hide circle
 
-title 图 3.2  类图（表示层 / 业务层 / 智能体 / 数据层）
+title 系统分层架构与核心类依赖
 
 package "表示层 presentation" as P {
   class ConsoleView {
@@ -260,7 +260,7 @@ skinparam sequenceMessageAlign left
 skinparam maxMessageSize 110
 autonumber
 
-title 图 3.4  一次限价下单在三层之间的调用序列
+title 一次限价委托的三层调用序列
 
 box "表示层"
 participant "ConsoleView" as UI
@@ -332,7 +332,7 @@ skinparam defaultFontName "Microsoft YaHei"
 skinparam sequenceMessageAlign left
 autonumber
 
-title 图 3.5  三个智能体并发下单：想是并行的，成交是排队的
+title 三个智能体并发下单：决策并行，成交串行
 
 box "调度"
 participant "AgentRunner" as RUN
