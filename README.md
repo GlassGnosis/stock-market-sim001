@@ -100,6 +100,26 @@ run-tests.bat
 
 44 条用例，覆盖撮合规则、账户冻结、订单生命周期、盘口快照、自成交防范、智能体决策、模型回复解析。
 
+## 文档
+
+**JavaDoc（API 文档）**：入口 `docs/javadoc/index.html`，用浏览器直接打开即可，八个包、42 个类都带中文说明。
+
+重新生成有两条路，任选一条：
+
+```bat
+:: 方式一：装了 Maven 的话（pom 里已配好 maven-javadoc-plugin）
+mvn javadoc:javadoc
+
+:: 方式二：只需要 JDK，不依赖 Maven
+javadoc -d docs/javadoc -encoding UTF-8 -charset UTF-8 -docencoding UTF-8 ^
+        -Xdoclint:none -quiet -sourcepath src/main/java -subpackages com.stockmarket ^
+        -cp "lib/javafx/*;docs/uml/tools/plantuml.jar"
+```
+
+第二条命令里 `lib/javafx/*` 是界面包需要的外部类，`docs/uml/tools/plantuml.jar` 只因为 `DiagramGenerator` 引用了它；少任何一个都会报「程序包不存在」。
+
+**设计图**：`docs/uml/` 下有类图、下单时序图、智能体并发时序图三张 PNG，源码在 `DiagramGenerator` 里，改完代码后重新运行它即可刷新。
+
 ## 里程碑进度
 
 | # | 里程碑 | 周次 | 状态 |

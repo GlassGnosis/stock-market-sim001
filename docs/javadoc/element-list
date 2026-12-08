@@ -1,0 +1,9 @@
+com.stockmarket
+com.stockmarket.agent
+com.stockmarket.agent.llm
+com.stockmarket.business
+com.stockmarket.business.model
+com.stockmarket.data
+com.stockmarket.presentation
+com.stockmarket.presentation.gui
+com.stockmarket.tools

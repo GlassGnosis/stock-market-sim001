@@ -65,6 +65,24 @@
                     <argLine>-Dfile.encoding=UTF-8</argLine>
                 </configuration>
             </plugin>
+            <!-- JavaDoc：mvn javadoc:javadoc 直接把 HTML 输出到 docs/javadoc，
+                 和 javadoc 命令行生成的目录保持一致，交作业时不用挪文件。 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-javadoc-plugin</artifactId>
+                <version>3.6.3</version>
+                <configuration>
+                    <encoding>UTF-8</encoding>
+                    <charset>UTF-8</charset>
+                    <docencoding>UTF-8</docencoding>
+                    <source>17</source>
+                    <!-- 注释里用了 <b> <ul> <li> 这些 HTML 标签，关掉严格检查免得刷一屏警告 -->
+                    <doclint>none</doclint>
+                    <outputDirectory>${project.basedir}/docs/javadoc</outputDirectory>
+                    <quiet>true</quiet>
+                    <nohelp>false</nohelp>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>

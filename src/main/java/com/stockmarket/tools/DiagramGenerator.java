@@ -378,12 +378,14 @@ note over T1, T3 : 各自更新价格历史，下一轮决策用
 @enduml
 """;
 
-    // 运行入口：把上面几张图渲染成 PNG，存到「桌面 / JAVA作业」
+    // 运行入口：把上面几张图渲染成 PNG
     public static void main(String[] args) throws IOException {
         System.setProperty("java.awt.headless", "true");   // 没有图形界面时也能画图
         System.setOut(new PrintStream(System.out, true, StandardCharsets.UTF_8));   // 防止中文路径乱码
 
-        Path out = Paths.get(System.getProperty("user.home"), "Desktop", "JAVA作业", "图");
+        // 默认存到仓库自己的 docs/uml，图跟着代码走，clone 下来就能重新生成；
+        // 想放到别处就在命令行传一个目录：java ... DiagramGenerator D:\out
+        Path out = args.length > 0 ? Paths.get(args[0]) : Paths.get("docs", "uml");
         Files.createDirectories(out);                       // 文件夹不存在就创建
 
         render(CLASS_DIAGRAM, out.resolve("UML图.png"));
