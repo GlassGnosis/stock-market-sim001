@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>多智能体股票交易模拟系统 · 系统设计文档</title>
+<style>
+  :root{
+    --ink:#1f2328; --ink-2:#4a5058; --ink-3:#6e7681;
+    --line:#e3e6ea; --line-2:#d0d5db;
+    --bg:#ffffff; --bg-soft:#f7f8fa; --bg-code:#f6f8fa;
+    --brand:#1a4d8f; --brand-soft:#eef3fa;
+    --accent:#b45309; --accent-soft:#fdf6ec;
+    --ok:#1a7f4b;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; padding:0;
+    font-family:"Segoe UI","Microsoft YaHei","PingFang SC",-apple-system,sans-serif;
+    color:var(--ink); background:var(--bg);
+    font-size:15.5px; line-height:1.85;
+    -webkit-font-smoothing:antialiased;
+  }
+  .page{max-width:920px; margin:0 auto; padding:56px 40px 100px}
+
+  /* 封面 */
+  .cover{border-bottom:3px solid var(--brand); padding-bottom:28px; margin-bottom:40px}
+  .cover .kicker{font-size:13px; letter-spacing:.18em; color:var(--brand); font-weight:600; text-transform:uppercase}
+  .cover h1{font-size:34px; line-height:1.35; margin:14px 0 10px; letter-spacing:-.5px}
+  .cover .sub{font-size:16px; color:var(--ink-2); margin:0 0 26px}
+  .meta{display:grid; grid-template-columns:repeat(3,1fr); gap:0; border:1px solid var(--line); border-radius:6px; overflow:hidden}
+  .meta div{padding:12px 16px; border-right:1px solid var(--line); border-bottom:1px solid var(--line)}
+  .meta div:nth-child(3n){border-right:none}
+  .meta div:nth-last-child(-n+3){border-bottom:none}
+  .meta span{display:block; font-size:12px; color:var(--ink-3); letter-spacing:.05em}
+  .meta b{display:block; font-size:14.5px; font-weight:600; margin-top:3px}
+
+  /* 目录 */
+  .toc{background:var(--bg-soft); border:1px solid var(--line); border-radius:8px; padding:22px 26px; margin:0 0 46px}
+  .toc h2{margin:0 0 14px; font-size:15px; letter-spacing:.1em; color:var(--ink-3); border:none; padding:0}
+  .toc ol{margin:0; padding-left:0; list-style:none; counter-reset:toc}
+  .toc li{counter-increment:toc; padding:5px 0; font-size:14.5px; border-bottom:1px dashed var(--line)}
+  .toc li:last-child{border-bottom:none}
+  .toc li::before{content:counter(toc) ". "; color:var(--brand); font-weight:600; font-variant-numeric:tabular-nums}
+  .toc a{color:var(--ink); text-decoration:none; border-bottom:1px solid transparent}
+  .toc a:hover{color:var(--brand); border-bottom-color:var(--brand)}
+
+  h2{font-size:23px; margin:52px 0 16px; padding-left:14px; border-left:4px solid var(--brand); line-height:1.4; letter-spacing:-.2px}
+  h3{font-size:17.5px; margin:32px 0 10px; color:#111; letter-spacing:-.1px}
+  h4{font-size:15.5px; margin:22px 0 8px; color:var(--ink-2)}
+  p{margin:12px 0}
+  ul,ol{margin:12px 0; padding-left:26px}
+  li{margin:6px 0}
+
+  strong{font-weight:650}
+  code{
+    font-family:"Cascadia Mono","Consolas","SF Mono",monospace;
+    font-size:.9em; background:var(--bg-code); padding:1.5px 5px;
+    border-radius:4px; border:1px solid #eaecef; color:#0b4f8a;
+  }
+  pre{
+    background:var(--bg-code); border:1px solid var(--line); border-radius:6px;
+    padding:16px 18px; overflow-x:auto; margin:16px 0; line-height:1.65;
+  }
+  pre code{background:none; border:none; padding:0; color:#24292f; font-size:13px; white-space:pre}
+
+  table{width:100%; border-collapse:collapse; margin:18px 0; font-size:14px}
+  th,td{border:1px solid var(--line-2); padding:9px 12px; text-align:left; vertical-align:top}
+  th{background:var(--bg-soft); font-weight:600; color:var(--ink-2); font-size:13.5px}
+  tr:nth-child(even) td{background:#fcfcfd}
+  td code{font-size:.85em}
+
+  figure{margin:26px 0; padding:0}
+  figure img{width:100%; height:auto; border:1px solid var(--line); border-radius:6px; background:#fff; display:block}
+  figcaption{font-size:13px; color:var(--ink-3); margin-top:9px; text-align:center}
+
+  .note{border-left:3px solid var(--accent); background:var(--accent-soft); padding:12px 18px; margin:18px 0; border-radius:0 5px 5px 0; font-size:14.5px}
+  .note b{color:var(--accent)}
+  .keybox{border:1px solid var(--brand); background:var(--brand-soft); border-radius:6px; padding:14px 20px; margin:20px 0}
+  .keybox p:first-child{margin-top:0}
+  .keybox p:last-child{margin-bottom:0}
+
+  .cols{display:grid; grid-template-columns:1fr 1fr; gap:18px; margin:18px 0}
+  .card{border:1px solid var(--line); border-radius:6px; padding:14px 18px}
+  .card h4{margin:0 0 6px; font-size:14.5px; color:var(--brand)}
+  .card p{margin:0; font-size:14px; color:var(--ink-2)}
+
+  .tag{display:inline-block; font-size:12px; padding:1px 8px; border-radius:10px; background:var(--brand-soft); color:var(--brand); border:1px solid #cfe0f5; margin-left:6px; vertical-align:2px}
+  .tag.warn{background:#fff4f2; color:#b42318; border-color:#fbd5d0}
+
+  hr{border:none; border-top:1px solid var(--line); margin:40px 0}
+  .foot{margin-top:60px; padding-top:20px; border-top:1px solid var(--line); font-size:13px; color:var(--ink-3)}
+
+  @media (max-width:720px){
+    .page{padding:32px 18px 60px}
+    .cover h1{font-size:26px}
+    .cols{grid-template-columns:1fr}
+    .meta div:nth-child(2n){border-right:none}
+    table{font-size:13px}
+  }
+  @media print{
+    .page{max-width:none; padding:0}
+    h2{page-break-after:avoid}
+    figure,table,pre{page-break-inside:avoid}
+    a{color:inherit; text-decoration:none}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+<!-- ==================== 封面 ==================== -->
+<div class="cover">
+  <div class="kicker">System Design Document</div>
+  <h1>多智能体股票交易模拟系统<br>系统设计文档</h1>
+  <p class="sub">限价订单簿撮合引擎 · 多线程智能体仿真 · 三层架构实现</p>
+  <div class="meta">
+    <div><span>文档版本</span><b>v1.0</b></div>
+    <div><span>技术栈</span><b>Java 17 / JavaFX 17 / Maven</b></div>
+    <div><span>代码规模</span><b>42 个类 · 6 268 行</b></div>
+    <div><span>测试</span><b>44 个 JUnit 5 用例</b></div>
+    <div><span>构建方式</span><b>Maven，亦支持 javac 脚本</b></div>
+    <div><span>运行入口</span><b>MarketSimulation / GuiLauncher</b></div>
+  </div>
+</div>
+
+<!-- ==================== 目录 ==================== -->
+<div class="toc">
+  <h2>目 录</h2>
+  <ol>
+    <li><a href="#s1">概述与业务规则</a></li>
+    <li><a href="#s2">总体架构</a></li>
+    <li><a href="#s3">订单簿设计</a></li>
+    <li><a href="#s4">撮合流程</a></li>
+    <li><a href="#s5">账户与资金流转</a></li>
+    <li><a href="#s6">并发模型</a></li>
+    <li><a href="#s7">智能体与策略</a></li>
+    <li><a href="#s8">配置与数据持久化</a></li>
+    <li><a href="#s9">设计取舍与已知边界</a></li>
+    <li><a href="#sa">附录 A 类清单</a></li>
+  </ol>
+</div>
+
+<!-- ==================== 1 概述 ==================== -->
+<h2 id="s1">1&nbsp;&nbsp;概述与业务规则</h2>
+
+<h3>1.1 系统做什么</h3>
+
+<p>本系统是一个<b>连续竞价（continuous auction）</b>的限价订单簿撮合平台，叠加了一层多智能体交易仿真。它接受来自人类账户和 AI 智能体的限价委托，按价格优先、时间优先的规则逐笔撮合，实时维护盘口深度、成交记录与账户权益，并通过命令行和图形界面两种方式呈现。</p>
+
+<p>系统不做真实交易，也不连接任何行情源：价格完全由系统内部买卖双方的委托碰撞产生。这一点决定了它的核心矛盾——<b>没有外部价格，唯一的价格发现机制就是撮合规则本身</b>。因此撮合的正确性是全部设计的前提。</p>
+
+<h3>1.2 业务规则与实现位置</h3>
+
+<p>下表是论文式的要求逐条映射到代码。这是设计文档最该先给出的一张表，因为它说明“需求不是被复述了一遍，而是被落实到了某个具体方法里”。</p>
+
+<table>
+  <thead>
+    <tr><th style="width:30%">业务规则</th><th style="width:38%">实现方式</th><th style="width:20%">代码位置</th><th style="width:12%">验证</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>价格优先</td>
+      <td>买盘用逆序 TreeMap，卖盘用自然序 TreeMap；<code>firstEntry()</code> 永远返回最优价档位</td>
+      <td><code>OrderBook.bids/asks</code></td>
+      <td>用例 2</td>
+    </tr>
+    <tr>
+      <td>时间优先</td>
+      <td>同一价格档内的订单存于 <code>ArrayDeque</code>，<code>addLast</code> 入队、<code>peekFirst</code> 出队</td>
+      <td><code>OrderBook.add/peekBest</code></td>
+      <td>用例 3</td>
+    </tr>
+    <tr>
+      <td>成交价确定</td>
+      <td>取被动方（先挂单方）的报价，不取主动方报价，也不取中间价</td>
+      <td><code>MatchingEngine</code> 第 208 行</td>
+      <td>用例 1</td>
+    </tr>
+    <tr>
+      <td>部分成交</td>
+      <td>成交量取双方剩余量的较小值；被动方未成交部分保留原队列位置</td>
+      <td><code>MatchingEngine</code> 撮合循环</td>
+      <td>用例 5、6</td>
+    </tr>
+    <tr>
+      <td>资金与持仓校验</td>
+      <td>下单前校验可用额，通过后冻结；按<b>限价</b>冻结，按<b>成交价</b>结算，差额退回</td>
+      <td><code>Account.reserveCash/payFromFrozen</code></td>
+      <td>用例 11–14</td>
+    </tr>
+    <tr>
+      <td>撤单</td>
+      <td>从订单簿摘除、按<b>剩余量</b>解冻、状态置 CANCELLED、从活单表移除</td>
+      <td><code>MatchingEngine.cancelOrder</code></td>
+      <td>用例 15、16</td>
+    </tr>
+    <tr>
+      <td>禁止自成交</td>
+      <td>取对手方最优单时跳过与自己 <code>ownerId</code> 相同的订单</td>
+      <td><code>OrderBook.peekBestExcluding</code></td>
+      <td>用例 24</td>
+    </tr>
+    <tr>
+      <td>多智能体并发</td>
+      <td>每个智能体一条守护线程，共享引擎由 <code>synchronized</code> 串行化</td>
+      <td><code>AgentRunner</code></td>
+      <td>—</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>1.3 术语</h3>
+
+<table>
+  <thead><tr><th style="width:24%">术语</th><th>含义</th></tr></thead>
+  <tbody>
+    <tr><td><b>订单簿</b>（Order Book）</td><td>某只股票当前所有未成交委托的集合，分买盘（bids）与卖盘（asks）两侧。</td></tr>
+    <tr><td><b>被动方</b>（resting）</td><td>先挂在簿子里、等待别人来成交的一方。它的报价决定成交价。</td></tr>
+    <tr><td><b>主动方</b>（incoming / aggressive）</td><td>后进入系统、主动去吃对手盘的一方。</td></tr>
+    <tr><td><b>价差</b>（spread）</td><td>最优卖价与最优买价之差。越小说明买卖双方分歧越小、流动性越好。</td></tr>
+    <tr><td><b>冻结</b>（reserve）</td><td>挂单时把资金或持仓从“可用”挪到“冻结”，表示这部分资源已被占用，但尚未真正支出。</td></tr>
+    <tr><td><b>自成交</b>（self-trade）</td><td>同一账户的买单与自己的卖单撮合，资产原地转移却产生虚假成交量。</td></tr>
+    <tr><td><b>快照</b>（snapshot）</td><td>在锁内复制出一份不可变数据，供调用方在锁外安全遍历。</td></tr>
+  </tbody>
+</table>
+
+<!-- ==================== 2 架构 ==================== -->
+<h2 id="s2">2&nbsp;&nbsp;总体架构</h2>
+
+<h3>2.1 三层结构</h3>
+
+<p>系统采用经典三层架构，依赖方向严格单向：表示层依赖业务层，业务层依赖数据层，反向不依赖。这条规则的好处不是“好看”，而是<b>可替换</b>：命令行界面与 JavaFX 界面共享同一套业务层，日后替换为 Web 前端时业务代码无需改动。</p>
+
+<table>
+  <thead><tr><th style="width:14%">层次</th><th style="width:22%">包</th><th style="width:34%">职责</th><th style="width:30%">禁止做的事</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><b>表示层</b></td>
+      <td><code>presentation</code><br><code>presentation.gui</code></td>
+      <td>把业务数据渲染成界面；把用户操作翻译成业务调用；组装各层对象完成初始化。</td>
+      <td>不实现撮合、不算钱、不直接改 <code>OrderBook</code> 或 <code>Account</code> 的内部状态。</td>
+    </tr>
+    <tr>
+      <td><b>业务层</b></td>
+      <td><code>business</code><br><code>business.model</code><br><code>agent</code><br><code>agent.llm</code></td>
+      <td>撮合、订单簿维护、账户资金与持仓、行情广播、绩效统计、智能体决策调度。</td>
+      <td>不引用任何界面类（无 <code>javafx.*</code>、无 <code>System.out</code> 打印表格）。</td>
+    </tr>
+    <tr>
+      <td><b>数据层</b></td>
+      <td><code>data</code></td>
+      <td>读取 <code>config.properties</code>；把成交与订单写成 CSV。</td>
+      <td>不含业务规则，只负责“读进来”“写出去”。</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>2.2 智能体的位置</h3>
+
+<p>智能体（<code>com.stockmarket.agent</code>）<b>不是第四层</b>，而是业务层内部的调用者。它同时扮演两个角色：作为行情订阅者接收成交事件，作为委托发起者调用引擎。它不持有订单簿、不持有账户，只持有引擎的引用用于<b>读取</b>（查盘口、查余额）。真正的写入动作全部由 <code>MatchingEngine.submitOrder</code> 完成。这样“谁能改状态”只有一处，避免了多方并发写同一份数据的复杂局面。</p>
+
+<figure>
+  <img src="uml/UML图.png" alt="UML 类图">
+  <figcaption>图 2-1&nbsp;&nbsp;UML 类图：按表示层 / 业务层 / 数据层分区，箭头表示依赖方向</figcaption>
+</figure>
+
+<h3>2.3 核心组件职责</h3>
+
+<table>
+  <thead><tr><th style="width:26%">组件</th><th style="width:12%">类型</th><th>职责与设计要点</th></tr></thead>
+  <tbody>
+    <tr><td><code>MatchingEngine</code></td><td>类</td><td>系统唯一的状态写入入口。持有订单簿路由、账户表、成交流水、活单表；对外暴露 <code>submitOrder</code>、<code>cancelOrder</code> 与一组只读快照方法。全部写方法标 <code>synchronized</code>。</td></tr>
+    <tr><td><code>OrderBook</code></td><td>类</td><td>单只股票的买卖两侧价格档位。只做“存单、取单、算档位”，不认识账户、不认识钱。</td></tr>
+    <tr><td><code>Account</code></td><td>类</td><td>四本账（可用现金、冻结现金、可用持仓、冻结持仓）的唯一所有者。所有金额变动都经过它自己的校验。</td></tr>
+    <tr><td><code>OrderRouter</code></td><td>类</td><td>股票代码到 <code>OrderBook</code> 的映射，按需创建，保证每个代码只有一本书。</td></tr>
+    <tr><td><code>AccountManager</code></td><td>类</td><td>账户名到 <code>Account</code> 的映射。<code>require</code> 找不到即抛异常，用异常区分“调用方错误”与“系统损坏”。</td></tr>
+    <tr><td><code>MarketDataPublisher</code></td><td>类</td><td>行情广播。内部维护订阅者列表与最新价表；通知动作在锁外执行，避免持锁调用外部代码。</td></tr>
+    <tr><td><code>TradingAgent</code></td><td>接口</td><td>智能体契约：六个方法，<b>不含下单</b>。决策与执行分离的落点。</td></tr>
+    <tr><td><code>AbstractRuleAgent</code></td><td>抽象类</td><td>模板方法：封装计数、记想法、行情缓存，把决策核心留给子类的 <code>doDecide()</code>。</td></tr>
+    <tr><td><code>AgentRunner</code></td><td>类</td><td>线程调度器：为每个智能体开守护线程，循环“休眠—检查—决策—下单”，并统一捕获下单异常。</td></tr>
+    <tr><td><code>PerformanceTracker</code></td><td>类</td><td>按时间采样权益，计算收益率、最大回撤、成交笔数，供界面与报告使用。</td></tr>
+  </tbody>
+</table>
+
+<h3>2.4 一次下单的调用链</h3>
+
+<pre><code>ConsoleView / StockMarketApp        ← 表示层：收集参数
+    └─ MatchingEngine.submitOrder(ownerId, symbol, side, type, price, qty)
+         ├─ AccountManager.require(ownerId)          取账户
+         ├─ OrderRouter.require(symbol)              取订单簿
+         ├─ checkFunds(account, order)               只读校验
+         ├─ reserve(account, order)                  冻结资金或持仓
+         ├─ while (remaining &gt; 0)                    撮合循环
+         │    ├─ OrderBook.peekBestExcluding(...)    取对手方最优单
+         │    ├─ canMatch(...)                       价格是否相容
+         │    ├─ settle(...)                         四步结算
+         │    └─ Trade + marketData.publish(...)     记账 + 广播
+         └─ if (remaining &gt; 0) OrderBook.add(...)    剩余挂单
+
+数据层在初始化时被读取一次，运行期不参与撮合。</code></pre>
+
+<!-- ==================== 3 订单簿 ==================== -->
+<h2 id="s3">3&nbsp;&nbsp;订单簿设计</h2>
+
+<h3>3.1 要同时满足两种排序</h3>
+
+<p>订单簿的核心难点在于：它需要同时维护两种完全不同的顺序。</p>
+
+<ul>
+  <li><b>价格优先</b>——跨价格档位比较，谁的价格更有利谁先成交。这是<b>全局有序</b>。</li>
+  <li><b>时间优先</b>——同一价格档位内部，谁先挂单谁先成交。这是<b>局部先进先出</b>。</li>
+</ul>
+
+<p>用单一数据结构很难同时把两件事做好：数组或链表能做到先进先出，但找最优价要扫描；优先队列能按价格排序，但同价之间不保证顺序，也无法高效删除中间元素（撤单需要）。因此系统把两种排序<b>分给两个结构各管一半</b>：</p>
+
+<pre><code>private final TreeMap&lt;BigDecimal, ArrayDeque&lt;Order&gt;&gt; bids =
+        new TreeMap&lt;&gt;(Comparator.reverseOrder());   // 买盘：价格从高到低
+private final TreeMap&lt;BigDecimal, ArrayDeque&lt;Order&gt;&gt; asks =
+        new TreeMap&lt;&gt;();                            // 卖盘：价格从低到高</code></pre>
+
+<p>外层 <code>TreeMap</code> 的键是价格，值是“该价格档位下的订单队列”。因此 <code>firstEntry()</code> 拿到的就是最优价档位，而对应该档位队列的 <code>peekFirst()</code> 就是该价位排队最久的订单。两种优先级各由一个结构负责，互不干扰。</p>
+
+<p>买盘必须使用 <code>Comparator.reverseOrder()</code>：买单出价越高越容易成交，因此买盘的“最优”是最高价，而 <code>TreeMap</code> 默认升序会把最低价排在最前。这个比较器把顺序整体翻转，使 <code>firstEntry()</code> 在两个方向上语义一致——<b>永远返回“最该成交的那一档”</b>。</p>
+
+<pre><code>BIDS  (descending order)              ASKS  (natural order)
+-----------------------------         -----------------------------
+175.80   [B1] -> [B2]  &lt;- best        175.60   [A1] -> [A2]  &lt;- best
+175.40   [B3]                        175.80   [A3]
+
+firstEntry()  ->  bids returns the HIGHEST price, asks returns the LOWEST
+peekFirst()   ->  the earliest order inside that price level</code></pre>
+
+<p>上图是同一时刻的买卖两侧。<code>firstEntry()</code> 在两边的语义一致——“最该成交的那一档”，但方向相反；<code>peekFirst()</code> 则始终取档内排队最久的订单。结构上的这两处分离，就是价格优先与时间优先的全部实现。</p>
+
+<h3>3.2 六个核心操作</h3>
+
+<table>
+  <thead><tr><th style="width:22%">方法</th><th style="width:32%">实现要点</th><th style="width:18%">时间复杂度</th><th style="width:28%">边界处理</th></tr></thead>
+  <tbody>
+    <tr><td><code>add(order)</code></td><td><code>computeIfAbsent</code> 取或建队列，<code>addLast</code> 入队尾</td><td>O(log n)</td><td>不能用 <code>put</code>，否则覆盖同价已有队列</td></tr>
+    <tr><td><code>remove(order)</code></td><td>队列内删除该单；队列空则删除整个价格档</td><td>O(log n + m)</td><td>必须删空档位，否则 <code>firstEntry()</code> 返回空队列</td></tr>
+    <tr><td><code>peekBest(side)</code></td><td><code>firstEntry()</code> 后 <code>peekFirst()</code></td><td>O(log n)</td><td>空树返回 <code>null</code>，不可直接 <code>getValue()</code></td></tr>
+    <tr><td><code>peekBestExcluding(side, owner)</code></td><td>按序两层遍历，跳过同 <code>ownerId</code> 的单</td><td>最坏 O(n·m)，常规 O(1)</td><td>空簿或全为自己时返回 <code>null</code></td></tr>
+    <tr><td><code>bestPrice(side)</code></td><td><code>firstKey()</code>，先判空</td><td>O(log n)</td><td><code>firstKey()</code> 在空树抛 <code>NoSuchElementException</code>，与 <code>firstEntry()</code> 行为不同</td></tr>
+    <tr><td><code>depth(side, levels)</code></td><td>遍历前 N 个档位，累加 <code>getRemaining()</code></td><td>O(log n + k·m)</td><td>累计用剩余量而非原始数量</td></tr>
+  </tbody>
+</table>
+
+<div class="keybox">
+  <p><b>为什么累计档位数量必须用 <code>getRemaining()</code>：</b>一张挂了 100 股、已成交 30 股的单，实际仍在簿中的只有 70 股。若用 <code>getQuantity()</code>，盘口会虚高 30 股，而这个错误在界面上看不出异常，只会让深度与真实可成交量不一致。</p>
+</div>
+
+<h3>3.3 为什么不用其他结构</h3>
+
+<table>
+  <thead><tr><th style="width:24%">候选方案</th><th>否决理由</th></tr></thead>
+  <tbody>
+    <tr><td><code>PriorityQueue</code></td><td>同价元素不保证先进先出；且 <code>remove(Object)</code> 为 O(n) 且会破坏堆序，撤单场景不可用。</td></tr>
+    <tr><td>单个 <code>List&lt;Order&gt;</code> + 排序</td><td>每次插入都要重排 O(n log n)；取最优需扫描；撤单 O(n)。规模一大就不可用。</td></tr>
+    <tr><td><code>HashMap&lt;价格, 队列&gt;</code></td><td>无法按价格有序遍历，取最优价要扫描全部键。</td></tr>
+    <tr><td><code>TreeMap&lt;价格, List&gt;</code></td><td>可行，但 <code>List</code> 头尾删除语义不如 <code>ArrayDeque</code> 清晰，且 <code>ArrayDeque</code> 不允许 <code>null</code>，能更早暴露空单错误。</td></tr>
+  </tbody>
+</table>
+
+<!-- ==================== 4 撮合 ==================== -->
+<h2 id="s4">4&nbsp;&nbsp;撮合流程</h2>
+
+<h3>4.1 六个阶段</h3>
+
+<p><code>submitOrder</code> 是系统唯一的状态写入入口，方法体从头到尾处于 <code>synchronized</code> 之中。逻辑上分为六段：</p>
+
+<table>
+  <thead><tr><th style="width:8%">阶段</th><th style="width:26%">动作</th><th>要点</th></tr></thead>
+  <tbody>
+    <tr><td>①</td><td>取账户、取订单簿、校验订单类型</td><td>市价单暂不支持，直接抛 <code>UnsupportedOperationException</code>，避免 <code>price == null</code> 引发的连锁空指针。</td></tr>
+    <tr><td>②</td><td>资金/持仓校验</td><td>只读检查，不做任何修改，失败时抛出可读错误信息。</td></tr>
+    <tr><td>③</td><td>冻结</td><td>按<b>限价 × 数量</b>冻结，这是最坏情况下的支出上界。</td></tr>
+    <tr><td>④</td><td>循环撮合</td><td>每轮重新取对手方最优单（不能缓存，因为上一轮可能已把它吃完）。</td></tr>
+    <tr><td>⑤</td><td>结算与记账</td><td>四步结算 + 写成交记录 + 广播行情。</td></tr>
+    <tr><td>⑥</td><td>挂单</td><td>未成交部分入簿并登记为活单；资金继续保持冻结。</td></tr>
+  </tbody>
+</table>
+
+<figure>
+  <img src="uml/时序图.png" alt="限价下单时序图">
+  <figcaption>图 4-1&nbsp;&nbsp;一次限价委托的完整时序：从界面提交，经校验、冻结、循环撮合，到成交落盘</figcaption>
+</figure>
+
+<h3>4.2 成交价规则</h3>
+
+<p>成交价取<b>被动方</b>的报价，即先挂在簿子里那一方的价格。这条规则容易被误解，因此用两个对称的例子说明：</p>
+
+<table>
+  <thead><tr><th style="width:12%">情形</th><th style="width:22%">先挂（被动方）</th><th style="width:22%">后到（主动方）</th><th style="width:18%">成交价</th><th style="width:26%">含义</th></tr></thead>
+  <tbody>
+    <tr><td>A</td><td>卖 175.50 × 100</td><td>买 176.00 × 60</td><td><b>175.50</b></td><td>买方少付 0.50/股，退差价 30 元</td></tr>
+    <tr><td>B</td><td>买 176.00 × 100</td><td>卖 170.00 × 60</td><td><b>176.00</b></td><td>卖方多收 6.00/股，退差价为 0</td></tr>
+  </tbody>
+</table>
+
+<p>两种情形下“先挂单者的报价被尊重”，逻辑完全对称。这样设计的理由是：被动方在挂单时无法预知未来对手的出价，它的报价是公开承诺；主动方则是在看到既有盘口后主动成交，属于自愿接受。因此价格改善（price improvement）归主动方，作为其承担即时成交风险的补偿。</p>
+
+<div class="note">
+  <p><b>结算代码必须与成交价解耦。</b><code>settle</code> 接受两个金额：<code>reservedAmount</code>（按买方限价计算的冻结额）与 <code>actualAmount</code>（按成交价计算的实际支出）。二者之差退回可用现金。这样即使将来把成交价规则改成“中间价”或“价格改善归被动方”，只需修改 <code>dealPrice</code> 一行，结算逻辑无需变动。</p>
+</div>
+
+<h3>4.3 循环的三个出口</h3>
+
+<pre><code>while (incoming.getRemaining() &gt; 0) {
+    Order resting = book.peekBestExcluding(opposite, ownerId);
+    if (resting == null) break;                  // 出口 1：对手盘为空
+    if (!canMatch(incoming, resting)) break;     // 出口 2：价格不相容
+    int qty = Math.min(incoming.getRemaining(), resting.getRemaining());
+    ...
+}                                                // 出口 3：自身成交完毕
+
+if (incoming.getRemaining() &gt; 0) {
+    book.add(incoming);                          // 剩余挂单，必须在循环外
+}</code></pre>
+
+<p>三个出口统一使用 <code>break</code> 而非 <code>return</code>，因为循环之后还有“剩余挂单”这一步。若提前 <code>return</code>，未成交部分将既不成交也不入簿，资金却仍处于冻结状态，形成“钱被扣、单消失”的不一致。</p>
+
+<h3>4.4 部分成交与位置保持</h3>
+
+<p>成交量取双方剩余量的较小值。成交后双方调用 <code>fill(n)</code> 累加已成交量并更新状态（<code>PARTIALLY_FILLED</code> 或 <code>FILLED</code>）。被动方若未全部成交，<b>仍保留在原队列的原位置</b>——对象的引用没有变化，只是内部剩余量变小。这对应真实市场的“剩余量优先”规则：部分成交不会让订单失去时间优先权。</p>
+
+<h3>4.5 自成交防范</h3>
+
+<p>同一账户既挂买单又挂卖单时，若直接撮合会产生“自己和自己成交”：资产原地转移，但系统记一笔成交、推一次行情、扣两次费用，成交量与价格信号全部失真。</p>
+
+<p>系统的处理是在取对手方最优单时跳过同 <code>ownerId</code> 的订单（<code>peekBestExcluding</code>）。这不是简单的过滤——它按价格优先、时间优先的顺序<b>逐档逐单</b>查找，找到第一张属于他人的订单即返回，因此不会因为跳过自己的单而错过更好的价格。</p>
+
+<div class="note">
+  <p><b>可观测的副作用：</b>若某账户的挂单占据了对侧大部分档位，其他账户下单时可能因跳过而暂时“看不到对手盘”，表现为盘口有量却无法成交。这是自成交防范的正常表现，而非撮合缺陷。界面上通过高亮“我的单”帮助使用者识别这种情况。</p>
+</div>
+
+<!-- ==================== 5 账户 ==================== -->
+<h2 id="s5">5&nbsp;&nbsp;账户与资金流转</h2>
+
+<h3>5.1 四桶模型</h3>
+
+<p>账户不做“一个钱包 + 一个持仓表”，而是拆成四本账：</p>
+
+<table>
+  <thead><tr><th style="width:20%">账目</th><th style="width:26%">含义</th><th style="width:26%">增加时机</th><th style="width:28%">减少时机</th></tr></thead>
+  <tbody>
+    <tr><td>可用现金</td><td>可立即用于下单的资金</td><td>撤单解冻；成交退差价；卖出收款</td><td>买单冻结；买入实际支出</td></tr>
+    <tr><td>冻结现金</td><td>已被买单占用、尚未支出的资金</td><td>买单冻结</td><td>成交扣款；撤单解冻</td></tr>
+    <tr><td>可用持仓</td><td>可立即卖出的股数</td><td>买入成交；撤单解冻</td><td>卖单冻结</td></tr>
+    <tr><td>冻结持仓</td><td>已被卖单占用、尚未交割的股数</td><td>卖单冻结</td><td>成交交割；撤单解冻</td></tr>
+  </tbody>
+</table>
+
+<p>拆分的必要性在于“挂单”这一动作的性质：它占用资源但不消耗资源。若挂单直接扣款，撤单就要反向补账，任何一步遗漏都会造成资金凭空增减；若挂单完全不扣，同一笔钱可以重复挂出多张买单，一旦同时成交即穿仓。四桶模型让“占用”成为一个可逆、可审计的中间状态。</p>
+
+<h3>5.2 核心不变量</h3>
+
+<div class="keybox">
+  <p><b>不变量 1（资金守恒）：</b>任何操作前后，<code>可用现金 + 冻结现金</code> 的变化量，必须等于该操作实际发生的现金收支。</p>
+  <p><b>不变量 2（持仓守恒）：</b><code>可用持仓 + 冻结持仓</code> 只在成交交割时变化，冻结与解冻不改变总量。</p>
+  <p><b>不变量 3（权益连续）：</b><code>总现金 + Σ(总持仓 × 最新价)</code> 在挂单、撤单瞬间保持不变；只在成交时因买卖价差与持仓重估而变化。</p>
+</div>
+
+<p>这三条是测试用例 11–14 的断言对象，也是排查资金类 bug 的第一手段：出现任何“钱不对”的现象，先验证三条不变量在哪一步被破坏，问题范围立刻收敛到单个方法。</p>
+
+<h3>5.3 冻结额与结算额</h3>
+
+<pre><code>// 冻结：按限价，最坏情况上界
+account.reserveCash(order.getPrice().multiply(BigDecimal.valueOf(order.getQuantity())));
+
+// 结算：按成交价，实际支出；差额退回可用
+BigDecimal reserved = buyerLimitPrice.multiply(BigDecimal.valueOf(quantity));
+BigDecimal actual   = dealPrice.multiply(BigDecimal.valueOf(quantity));
+buyer.payFromFrozen(reserved, actual);</code></pre>
+
+<p><code>payFromFrozen</code> 内部做三件事：从冻结中扣除 <code>reserved</code>，把 <code>reserved − actual</code> 加回可用，然后由调用方另行 <code>deposit</code> 给卖方。由于成交价恒不高于买方限价（由 <code>canMatch</code> 保证），该差值恒为非负，方法无需处理负退款的边界。</p>
+
+<p>金额统一使用 <code>BigDecimal</code>，且一律以字符串构造（<code>new BigDecimal("175.50")</code>），避免 <code>double</code> 二进制表示误差进入资金链路。<code>BigDecimal</code> 的比较使用 <code>compareTo</code> 而非 <code>equals</code>——后者会比较标度，导致 <code>100.00</code> 与 <code>100.000</code> 被判为不等。</p>
+
+<h3>5.4 撤单的金额</h3>
+
+<pre><code>int remaining = order.getRemaining();          // 不是 getQuantity()
+if (order.getSide() == Side.BUY) {
+    account.releaseCash(order.getPrice().multiply(BigDecimal.valueOf(remaining)));
+} else {
+    account.releaseShares(order.getSymbol(), remaining);
+}</code></pre>
+
+<p>撤单只能解冻<b>剩余量</b>对应的资金。已成交部分已经完成“冻结 → 支出 + 得券”的转换，若按原始数量解冻，等于让账户凭空多出一笔已花掉的钱。这是资金类实现中最容易写错的一行。</p>
+
+<h3>5.5 总权益与收益率</h3>
+
+<pre><code>BigDecimal equity = getTotalCash();                       // 可用 + 冻结
+for (var e : totalPositions().entrySet()) {               // 可用 + 冻结
+    BigDecimal price = lastPrices.get(e.getKey());
+    if (price == null) continue;
+    equity = equity.add(price.multiply(BigDecimal.valueOf(e.getValue())));
+}
+return equity;</code></pre>
+
+<p>两个细节决定这个数字是否可信：</p>
+
+<ul>
+  <li><b>用总量而非可用量。</b>若用可用持仓估值，挂出卖单的瞬间权益会凭空下跌；若用可用现金，挂出买单的瞬间同样下跌。</li>
+  <li><b>缺失价格必须兜底。</b>若某只股票从未成交，<code>lastPrices</code> 中没有它，<code>continue</code> 会把该持仓估值为 0，导致权益大幅偏低。系统在初始化时把所有股票的初始价写入价格表作为兜底，确保每只持仓都有价可估。</li>
+</ul>
+
+<!-- ==================== 6 并发 ==================== -->
+<h2 id="s6">6&nbsp;&nbsp;并发模型</h2>
+
+<h3>6.1 共享状态与保护手段</h3>
+
+<table>
+  <thead><tr><th style="width:30%">共享状态</th><th style="width:24%">保护手段</th><th>选择理由</th></tr></thead>
+  <tbody>
+    <tr><td>订单簿、账户、成交流水、活单表</td><td><code>MatchingEngine</code> 方法级 <code>synchronized</code></td><td>“校验 → 冻结 → 撮合 → 挂单”是一个不可分割的复合操作，分段加锁会产生中间态被观察到的窗口。</td></tr>
+    <tr><td>账户字段</td><td><code>Account</code> 方法级 <code>synchronized</code></td><td>第二道防线：即使绕过引擎直接调用账户方法，单次操作仍然原子。</td></tr>
+    <tr><td>线程控制标志（运行、暂停、间隔）</td><td><code>volatile</code></td><td>只做整体替换，不存在“读—改—写”，可见性即可满足。</td></tr>
+    <tr><td>决策计数、日志列表</td><td><code>AtomicInteger</code>、<code>CopyOnWriteArrayList</code></td><td>前者是自增操作需原子性；后者读多写少，写时复制避免遍历期并发修改异常。</td></tr>
+    <tr><td>价格历史</td><td>锁内复制快照</td><td>遍历方拿到副本，写入方继续追加，双方互不阻塞。</td></tr>
+  </tbody>
+</table>
+
+<h3>6.2 锁的边界</h3>
+
+<p>引擎的锁覆盖整个 <code>submitOrder</code>，代价是撮合完全串行。在仿真场景下这个取舍是合理的：单笔撮合是微秒级操作，几十个智能体以秒级间隔提交，排队几乎不可感知；而换来的是“不会算错钱”这一确定性。</p>
+
+<p>需要强调的是，<b>串行不等于正确</b>。锁只保证互斥，不保证复合操作内部的一致性，后者依赖代码本身没有中间态泄漏。因此所有只读方法也返回<b>快照</b>而非内部集合的引用：<code>recentTrades</code>、<code>snapshot</code>、<code>lastPrices</code> 均在锁内复制，调用方在锁外遍历时不会与写入方冲突。</p>
+
+<h3>6.3 广播时不持锁</h3>
+
+<pre><code>public void publish(MarketDataEvent event) {
+    synchronized (this) {                 // 锁内：只改自己的字段
+        lastPrices.put(event.symbol(), event.lastPrice());
+        publishCount++;
+    }
+    for (Listener l : listeners) {        // 锁外：调用别人的代码
+        l.onMarketData(event);
+    }
+}</code></pre>
+
+<p>若在锁内执行回调，就形成“持锁调用外部代码”。外部代码可能再去获取另一把锁，而持有那把锁的线程可能正在等待本锁，两个线程互相等待即死锁——程序卡住、无异常、CPU 占用为零，极难定位。<b>规则：锁内只碰自己的字段，调用外部方法一律移到锁外。</b></p>
+
+<h3>6.4 界面采用拉取而非推送</h3>
+
+<p>界面层虽然具备订阅行情的能力，但<b>没有</b>在回调里直接更新控件。原因在于 JavaFX 的线程约束：只有 JavaFX Application Thread 可以修改界面节点，而行情回调发生在智能体线程中。</p>
+
+<p>系统的做法是界面用 <code>Timeline</code> 每 250 毫秒主动拉取一次快照，在自身线程内完成全部绘制：</p>
+
+<pre><code>timeline = new Timeline(new KeyFrame(Duration.millis(250), e -&gt; refresh()));
+timeline.setCycleCount(Animation.INDEFINITE);
+timeline.play();</code></pre>
+
+<p>这样智能体线程从不触碰界面，界面也从不被其他线程调用，跨线程问题被结构性消除，代价是最多 250 毫秒的显示延迟——对看盘场景完全可接受。同时，<code>refresh()</code> 内部只取数据、不做耗时计算，避免阻塞 FX 线程导致界面卡顿。</p>
+
+<div class="note">
+  <p><b>一个必然出现的时序缝隙：</b>智能体在 <code>decide()</code> 中检查余额，在随后的 <code>submitOrder</code> 中实际下单，两步之间其他线程可能已花掉这笔钱，导致订单被拒。这不是缺陷，而是并发下的正常结果，由调度器的 try-catch 记录为一条“下单被拒”日志，下一轮重新判断即可。</p>
+</div>
+
+<h3>6.5 线程生命周期</h3>
+
+<p>每个智能体一条守护线程（daemon），命名形如 <code>agent-AI-趋势</code>，便于从堆栈中定位。守护属性保证主窗口关闭后 JVM 可以正常退出，不会残留进程。</p>
+
+<p>停止采用协作式中断：置 <code>running = false</code> → 对每条线程 <code>interrupt()</code> → <code>join(500)</code> 等待退出。捕获 <code>InterruptedException</code> 后重新设置中断标志再返回，保证上层仍能观察到中断状态。<code>join</code> 设置上限而非无限等待，避免某条线程卡在锁上导致界面无法关闭。</p>
+
+<!-- ==================== 7 智能体 ==================== -->
+<h2 id="s7">7&nbsp;&nbsp;智能体与策略</h2>
+
+<h3>7.1 接口：决策与执行分离</h3>
+
+<pre><code>public interface TradingAgent extends MarketDataPublisher.Listener {
+    String id();
+    String symbol();
+    String strategyName();
+    AgentDecision decide();
+    String lastThought();
+    int decisionCount();
+}</code></pre>
+
+<p>接口中没有 <code>submitOrder</code>。下单由 <code>AgentRunner</code> 统一执行，理由有二：</p>
+
+<ul>
+  <li><b>异常需要统一兜底。</b>下单可能因余额或持仓不足抛出运行时异常。若由每个策略自行捕获，会产生重复代码且容易遗漏；集中在调度器中处理，一处捕获、记一条日志、继续下一轮。</li>
+  <li><b>决策必须可独立测试。</b><code>decide()</code> 不访问数据库、不开线程、不做 IO，输入行情、输出意图，因此可以脱离引擎单测。这是 <code>AgentDecisionTest</code> 中 13 个用例能够成立的前提。</li>
+</ul>
+
+<h3>7.2 模板方法</h3>
+
+<p><code>AbstractRuleAgent</code> 实现了接口的全部方法，把公共逻辑（行情缓存、均价计算、决策计数、想法记录）封装起来，只留一个抽象方法给子类：</p>
+
+<pre><code>public AgentDecision decide() {
+    AgentDecision d = doDecide();      // 子类填这一步
+    decisions.incrementAndGet();
+    if (d != null) lastThought = d.reason();
+    return d;
+}
+
+protected abstract AgentDecision doDecide();</code></pre>
+
+<p>好处是子类代码量从二百余行降至六七十行，且全部是策略本身，没有一行样板代码；同时“计数”这类横向逻辑只有一份实现，不会出现某个策略忘记计数的不一致。</p>
+
+<h3>7.3 四种内置策略</h3>
+
+<table>
+  <thead><tr><th style="width:16%">策略</th><th style="width:30%">信号</th><th style="width:30%">行为</th><th style="width:24%">设计意图</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><b>趋势跟随</b><br><span style="font-size:12px;color:#6e7681">TrendFollower</span></td>
+      <td>短期均线（5）与长期均线（20）的相对位置</td>
+      <td>短线上穿长线追多；下穿则止损离场</td>
+      <td>提供<b>动量</b>，在单边行情中放大价格位移</td>
+    </tr>
+    <tr>
+      <td><b>均值回归</b><br><span style="font-size:12px;color:#6e7681">MeanReversion</span></td>
+      <td>最新价与 12 期均价的偏离度</td>
+      <td>低于均价买入，高于均价卖出</td>
+      <td>提供<b>回复力</b>，抑制价格无限偏离，是价格能围绕价值波动的主要原因</td>
+    </tr>
+    <tr>
+      <td><b>做市商</b><br><span style="font-size:12px;color:#6e7681">MarketMaker</span></td>
+      <td>当前库存与目标库存的差额</td>
+      <td>双向挂单赚价差；库存偏高时压低卖价出货</td>
+      <td>提供<b>流动性</b>，缩窄价差，使其他策略有对手盘可成交</td>
+    </tr>
+    <tr>
+      <td><b>噪声交易</b><br><span style="font-size:12px;color:#6e7681">NoiseTrader</span></td>
+      <td>固定种子的伪随机数</td>
+      <td>随机方向、随机数量下单</td>
+      <td>提供<b>外生扰动</b>，模拟非理性参与者；固定种子保证实验可复现</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>四种策略构成一个最小的生态：趋势跟随制造方向，均值回归提供约束，做市商维持流动性，噪声交易注入不确定性。单独任何一个都无法产生“看起来像市场”的价格序列，组合起来才能观察到价格围绕某个区间波动、价差随活跃度变化的典型形态。</p>
+
+<figure>
+  <img src="uml/智能体时序图.png" alt="智能体并发时序图">
+  <figcaption>图 7-1&nbsp;&nbsp;多个智能体并发决策与共享撮合引擎的交互时序</figcaption>
+</figure>
+
+<h3>7.4 行情闭环</h3>
+
+<p>智能体通过 <code>onMarketData</code> 接收成交事件，只记录自己关注的那只股票的价格，并维持固定长度的滑动窗口。这条“推送”通道只负责<b>看见</b>；<code>decide()</code> 这条“拉取”通道只负责<b>动手</b>。两条通道合起来形成闭环：</p>
+
+<pre><code>成交 → publish() → 各智能体记录价格 → 下一轮 decide() 读取均线
+     → 产生新委托 → 再次撮合 → 新的成交 …</code></pre>
+
+<p>闭环是价格能够“自己动起来”的唯一原因。若没有推送通道，均线永远无法形成，所有基于均线的策略都会停在“样本不足”状态。系统在开盘时注入若干笔历史成交作为种子，使策略在启动后第一轮即可决策，而不必空转数十秒。</p>
+
+<h3>7.5 大模型智能体</h3>
+
+<p><code>LlmTradingAgent</code> 与规则策略共享同一套接口与生命周期，差异只在 <code>doDecide()</code> 的实现：把盘口与持仓摘要拼成提示词，发起一次 HTTP 请求，再用正则从回复中解析出方向、价格、数量。解析失败即返回 <code>null</code>，本轮不动。</p>
+
+<p>三个工程上的约束值得记录：调用是同步阻塞的，因此该智能体的实际决策间隔为“基础间隔 + 请求耗时”，决策次数会明显少于其他智能体，这是预期行为；密钥留空时该智能体不会被创建，系统完全依赖规则策略也能运行；模型输出必须经过严格解析，<b>含糊的回答绝不转化为真实订单</b>。</p>
+
+<!-- ==================== 8 配置与数据 ==================== -->
+<h2 id="s8">8&nbsp;&nbsp;配置与数据持久化</h2>
+
+<h3>8.1 配置外置</h3>
+
+<p>股票池、初始价格、初始资金、决策间隔、LLM 参数全部写在 <code>src/main/resources/config.properties</code>，由 <code>Config</code> 类统一读取并提供带类型的访问方法。代码中不出现裸的魔法数字。</p>
+
+<table>
+  <thead><tr><th style="width:34%">配置项</th><th style="width:18%">示例值</th><th>作用</th></tr></thead>
+  <tbody>
+    <tr><td><code>stocks</code></td><td>AAPL,GOOGL,TSLA</td><td>股票池，决定订单簿数量</td></tr>
+    <tr><td><code>AAPL</code> 等</td><td>175.50</td><td>各股票初始参考价，用于开盘挂单与估值兜底</td></tr>
+    <tr><td><code>agent.human.initial.balance</code></td><td>100000.00</td><td>人类账户初始资金</td></tr>
+    <tr><td><code>agent.ai.initial.balance</code></td><td>100000.00</td><td>AI 账户初始资金</td></tr>
+    <tr><td><code>agent.ai.decision.interval</code></td><td>2</td><td>智能体决策间隔（秒）</td></tr>
+    <tr><td><code>llm.endpoint</code> / <code>llm.model</code></td><td>…/chat/completions</td><td>大模型接入点</td></tr>
+    <tr><td><code>llm.api.key</code></td><td>（空）</td><td>留空则不创建大模型智能体</td></tr>
+  </tbody>
+</table>
+
+<div class="note">
+  <p><code>.properties</code> 只识别<b>整行注释</b>：行首为 <code>#</code> 才算注释。写成 <code>AAPL=175.50&nbsp;&nbsp;# 苹果</code> 会把井号后的内容一并读入值中，导致解析失败。配置文件中的所有说明均单独占行，正是为了规避这一点。</p>
+</div>
+
+<h3>8.2 落盘</h3>
+
+<p><code>HistoryRecorder</code> 与 <code>IOManager</code> 负责把成交与订单写成 CSV，供实验报告做离线分析。写入在业务线程中同步完成，字段顺序固定，包含时间序号、股票、方向、价格、数量、买卖双方与订单编号。落盘不属于撮合路径上的必要环节，异常时只记录日志，不中断交易。</p>
+
+<h3>8.3 为什么把配置从代码里挪出来</h3>
+
+<p>作业要求“参数不写死”。从设计角度看，收益有两层：其一，调整实验参数不需要重新编译，做策略对比时可以快速切换；其二，配置本身成为实验条件的一部分，报告里可以直接引用配置内容说明实验设置，而不必描述“代码第几行改了什么”。</p>
+
+<!-- ==================== 9 取舍 ==================== -->
+<h2 id="s9">9&nbsp;&nbsp;设计取舍与已知边界</h2>
+
+<p>这一章记录系统<b>没有做</b>什么，以及为什么。完整的设计文档应当包含边界声明，否则读者会误以为未提及的部分已经覆盖。</p>
+
+<table>
+  <thead><tr><th style="width:26%">未实现 / 已知限制</th><th style="width:38%">原因</th><th style="width:36%">影响与应对</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>市价单</td>
+      <td>市价单无价格，<code>price</code> 为空会使后续所有金额计算失效；正确实现需要“以对手方最优价成交、逐档吃单直到成交或簿空”的独立路径。</td>
+      <td>提交时明确抛出异常而非静默降级，调用方拿到清晰错误。属于可扩展点，不影响现有规则完整性。</td>
+    </tr>
+    <tr>
+      <td>撮合的事务原子性</td>
+      <td>一次提交可能连续成交多笔。若第 N 笔结算时抛出异常，前 N−1 笔已写入账户与流水，无法回滚。</td>
+      <td>实际触发概率极低（前置校验已覆盖绝大多数失败原因）。严谨做法是预演或引入事务日志，本系统未实现，属于已知边界。</td>
+    </tr>
+    <tr>
+      <td>撮合并发度</td>
+      <td>引擎方法级锁使撮合完全串行。</td>
+      <td>仿真规模下无感知。若要支撑高频场景，需改为单线程事件循环或按股票分片加锁。</td>
+    </tr>
+    <tr>
+      <td>手续费、印花税、滑点</td>
+      <td>超出作业范围，且会干扰“资金守恒”这一核心不变量的验证。</td>
+      <td>收益率略高于真实市场。报告中明确说明口径。</td>
+    </tr>
+    <tr>
+      <td>T+1 交收</td>
+      <td>系统采用 T+0，买入即可卖出。</td>
+      <td>提高了资金周转率，使策略在有限本金下能产生更多成交，便于观察。</td>
+    </tr>
+    <tr>
+      <td>界面全量重绘</td>
+      <td>每 250 毫秒重建表格数据源，而非增量更新。</td>
+      <td>实现简单、不会出现行与对象错位；代价是数据量大时开销上升，当前规模完全可接受。</td>
+    </tr>
+    <tr>
+      <td>订单簿持久化</td>
+      <td>仅成交与订单落盘，未保存簿状态快照。</td>
+      <td>不支持“中断后恢复现场”。对一次性仿真无影响。</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>9.1 三个关键取舍的展开</h3>
+
+<h4>（1）为什么锁整个引擎，而不是按股票分片</h4>
+
+<p>按股票分片能提高并发度，但会引入跨股票操作的一致性问题（例如同一账户同时买卖两只股票时的资金竞争）。当前规模下，单锁的排队时间远小于智能体的决策间隔，收益不足以抵消复杂度。</p>
+
+<h4>（2）为什么成交价取被动方，而不是中间价</h4>
+
+<p>中间价需要买卖双方同时存在才能计算，而撮合是“一张单进来、逐笔吃对手盘”的过程，每一笔都只有一个确定的对手方。取被动方报价是与逐笔撮合模型自然匹配的规则，也是真实交易所的通行做法。</p>
+
+<h4>（3）为什么智能体不直接下单</h4>
+
+<p>若智能体持有下单能力，异常处理会分散到每个策略中，且策略类将同时依赖引擎的读写两套接口。分离之后，策略只依赖“读”接口，测试时可以完全脱离引擎运行，这是可测试性的直接收益。</p>
+
+<!-- ==================== 附录 ==================== -->
+<h2 id="sa">附录 A&nbsp;&nbsp;类清单</h2>
+
+<table>
+  <thead><tr><th style="width:24%">包</th><th style="width:26%">类</th><th>职责</th></tr></thead>
+  <tbody>
+    <tr><td rowspan="1"><code>com.stockmarket</code></td><td><code>MarketSimulation</code></td><td>程序入口，按参数分发到图形界面、命令行演示或智能体演示</td></tr>
+
+    <tr><td rowspan="10"><code>business</code></td><td><code>MatchingEngine</code></td><td>撮合引擎，唯一状态写入入口</td></tr>
+    <tr><td><code>OrderBook</code></td><td>单只股票的买卖盘，价格优先 + 时间优先</td></tr>
+    <tr><td><code>OrderRouter</code></td><td>股票代码 → 订单簿</td></tr>
+    <tr><td><code>AccountManager</code></td><td>账户名 → 账户</td></tr>
+    <tr><td><code>MarketDataPublisher</code></td><td>成交广播与最新价维护</td></tr>
+    <tr><td><code>PerformanceTracker</code></td><td>权益采样、收益率、最大回撤</td></tr>
+    <tr><td><code>model.Account</code></td><td>四桶账户</td></tr>
+    <tr><td><code>model.Order</code></td><td>订单实体与状态机</td></tr>
+    <tr><td><code>model.Trade</code></td><td>成交记录</td></tr>
+    <tr><td><code>model.BookSnapshot / DepthLevel / SubmitResult</code></td><td>盘口快照、档位、下单结果等不可变传输对象</td></tr>
+
+    <tr><td rowspan="3"><code>business.model</code> 枚举与工具</td><td><code>Side / OrderType / OrderStatus</code></td><td>方向、类型、状态枚举</td></tr>
+    <tr><td><code>Money</code></td><td>金额格式化</td></tr>
+    <tr><td><code>DepthLevel</code></td><td>档位记录（record）</td></tr>
+
+    <tr><td rowspan="8"><code>agent</code></td><td><code>TradingAgent</code></td><td>智能体接口</td></tr>
+    <tr><td><code>AbstractRuleAgent</code></td><td>模板方法基类</td></tr>
+    <tr><td><code>AgentRunner</code></td><td>线程调度器</td></tr>
+    <tr><td><code>AgentDecision</code></td><td>决策结果（record）</td></tr>
+    <tr><td><code>TrendFollowerAgent</code></td><td>趋势跟随</td></tr>
+    <tr><td><code>MeanReversionAgent</code></td><td>均值回归</td></tr>
+    <tr><td><code>MarketMakerAgent</code></td><td>做市商</td></tr>
+    <tr><td><code>NoiseTraderAgent</code></td><td>噪声交易</td></tr>
+
+    <tr><td rowspan="3"><code>agent.llm</code></td><td><code>LlmClient / HttpLlmClient</code></td><td>大模型调用抽象与 HTTP 实现</td></tr>
+    <tr><td><code>LlmTradingAgent</code></td><td>基于大模型决策的智能体</td></tr>
+    <tr><td>—</td><td>—</td></tr>
+
+    <tr><td rowspan="3"><code>data</code></td><td><code>Config</code></td><td>配置读取</td></tr>
+    <tr><td><code>HistoryRecorder</code></td><td>成交与订单落盘</td></tr>
+    <tr><td><code>IOManager</code></td><td>CSV 读写工具</td></tr>
+
+    <tr><td rowspan="4"><code>presentation</code></td><td><code>ConsoleView</code></td><td>命令行主界面</td></tr>
+    <tr><td><code>SimulationSetup</code></td><td>对象装配：建账户、建智能体、接订阅</td></tr>
+    <tr><td><code>AgentDemo</code></td><td>定长智能体演示</td></tr>
+    <tr><td><code>SimpleDemo</code></td><td>最小可运行示例</td></tr>
+
+    <tr><td rowspan="6"><code>presentation.gui</code></td><td><code>GuiLauncher</code></td><td>JavaFX 启动壳，绕开模块检查</td></tr>
+    <tr><td><code>StockMarketApp</code></td><td>主窗口与定时刷新</td></tr>
+    <tr><td><code>DepthBoard</code></td><td>盘口绘制</td></tr>
+    <tr><td><code>OrderDialog</code></td><td>下单对话框</td></tr>
+    <tr><td><code>OrderReceiptDialog</code></td><td>成交回执，逐笔列出吃掉哪些档</td></tr>
+    <tr><td><code>Widgets</code></td><td>控件构建工具</td></tr>
+
+    <tr><td><code>tools</code></td><td><code>DiagramGenerator</code></td><td>由源码生成 UML 类图与时序图</td></tr>
+  </tbody>
+</table>
+
+<hr>
+
+<h3>文档说明</h3>
+
+<p>本文档描述系统 <b>v1.0</b> 的设计。文中所有复杂度、行数与用例编号均取自实际代码与测试运行结果，未作估算：主源码 42 个类 6 268 行，测试 5 个类 877 行 44 个用例，JavaDoc 覆盖 8 个包 42 个类。</p>
+
+<p>配套材料：UML 类图与时序图见 <code>图\</code> 目录；API 说明见 <code>2.JavaDoc 文档\</code>；测试结果见 <code>3.JUnit 5 测试套件\</code>。</p>
+
+<div class="foot">
+  多智能体股票交易模拟系统 · 系统设计文档 v1.0
+</div>
+
+</div>
+</body>
+</html>
