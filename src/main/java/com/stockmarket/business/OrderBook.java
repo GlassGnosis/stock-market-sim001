@@ -66,6 +66,8 @@ public class OrderBook {
     /**
      * 把订单挂进订单簿（只对未成交的剩余部分调用）。
      * 相同价格的订单依次排在队尾，实现「时间优先」。
+     *
+     * @param order 要挂进来的订单，按价格归入对应档位
      */
     public void add(Order order) {
         TreeMap<BigDecimal, ArrayDeque<Order>> book = bookOf(order.getSide());
@@ -75,6 +77,8 @@ public class OrderBook {
     /**
      * 从订单簿中移除订单（完全成交或被撤销时调用）。
      * 如果该价位已经没有任何订单，就把整个价位档删掉。
+     *
+     * @param order 要摘掉的订单；档位删空时该价位一并移除
      */
     public void remove(Order order) {
         TreeMap<BigDecimal, ArrayDeque<Order>> book = bookOf(order.getSide());
@@ -93,6 +97,7 @@ public class OrderBook {
      * 买盘返回出价最高的、挂得最早的那张买单；
      * 卖盘返回要价最低的、挂得最早的那张卖单。
      *
+     * @param side 看买盘还是卖盘
      * @return 该侧没有订单时返回 null
      */
     public Order peekBest(Side side) {
@@ -100,12 +105,22 @@ public class OrderBook {
         return entry == null ? null : entry.getValue().peekFirst();
     }
 
-    /** 某一侧最优价格；该侧为空返回 null */
+    /**
+     * 某一侧的最优价格。
+     *
+     * @param side 看买盘还是卖盘
+     * @return 该侧为空时返回 null
+     */
     public BigDecimal bestPrice(Side side) {
         return bookOf(side).isEmpty() ? null : bookOf(side).firstKey();
     }
 
-    /** 某一侧的总挂单量 */
+    /**
+     * 某一侧的总挂单量，即该侧所有档位剩余股数之和。
+     *
+     * @param side 统计买盘还是卖盘
+     * @return 总股数，该侧为空时返回 0
+     */
     public int totalQuantity(Side side) {
         int sum = 0;
         for (ArrayDeque<Order> queue : bookOf(side).values()) {
@@ -147,6 +162,7 @@ public class OrderBook {
      * <p>界面画盘口用的就是这个。和 {@code depthAsText()} 的区别是：
      * 一个返回结构化的数据，一个返回给人看的字符串。
      *
+     * @param side   取买盘还是卖盘
      * @param levels 最多取几档；小于等于 0 时返回空列表
      */
     public List<DepthLevel> depth(Side side, int levels) {
@@ -181,6 +197,9 @@ public class OrderBook {
     /**
      * 生成「最优 N 档」的可读文本，作业要求界面显示最优 5 档买卖盘，
      * 这里先在命令行里用文字实现，后续 JavaFX 阶段直接复用这个思路。
+     *
+     * @param levels 打印前几档；小于等于 0 时返回空字符串
+     * @return 每行一档的文本，卖盘从低到高、买盘从高到低
      */
     public String depthAsText(int levels) {
         StringBuilder sb = new StringBuilder();

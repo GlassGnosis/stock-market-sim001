@@ -131,6 +131,9 @@ public class MatchingEngine {
      *
      * <p>界面只调这一个方法，不直接碰 {@code OrderBook}——
      * 撮合引擎的锁顺手把「读盘口」和「改盘口」隔开了。
+     *
+     * @param symbol 股票代码
+     * @param levels 买卖两侧各取前几档
      */
     public synchronized BookSnapshot snapshot(String symbol, int levels) {
         OrderBook book = router.require(symbol);
@@ -146,7 +149,12 @@ public class MatchingEngine {
         return marketData.lastPrices();
     }
 
-    /** 某只股票的最新成交价；从未成交过返回 null */
+    /**
+     * 某只股票的最新成交价。
+     *
+     * @param symbol 股票代码
+     * @return 从未成交过时返回 null
+     */
     public synchronized BigDecimal lastPrice(String symbol) {
         return marketData.lastPrice(symbol);
     }
@@ -164,6 +172,12 @@ public class MatchingEngine {
     /**
      * 提交订单并立即尝试撮合。整个过程在同一个锁内完成，保证原子性。
      *
+     * @param ownerId  下单账户的 ID
+     * @param symbol   股票代码
+     * @param side     买入还是卖出
+     * @param type     订单类型，当前只支持限价单 LIMIT
+     * @param price    限价，要求大于 0
+     * @param quantity 委托股数，要求大于 0
      * @return 撮合结果（订单最终状态 + 本次新产生的成交列表）
      * @throws IllegalArgumentException 账户或股票代码不存在
      * @throws IllegalStateException    资金不足或持仓不足（步骤 1 的校验）
