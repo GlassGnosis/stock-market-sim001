@@ -13,7 +13,11 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
 
 import java.math.BigDecimal;
 import java.util.Optional;
@@ -67,24 +71,41 @@ class OrderDialog {
 
         Label errorLabel = new Label();
         errorLabel.setWrapText(true);
-        errorLabel.setMaxWidth(360);
+        // 宽度给死，别让标签按整句的长度去撑表格：撑出来的宽度比对话框还大，
+        // 结果就是文字顶到窗口右边被裁掉，连换行都轮不上。
+        errorLabel.setPrefWidth(472);
+        errorLabel.setMinHeight(Region.USE_PREF_SIZE);
         errorLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #b42318;");
 
         GridPane grid = new GridPane();
         grid.setHgap(10);
         grid.setVgap(8);
         grid.setPadding(new Insets(12, 6, 6, 6));
+        // 第二列吃掉剩余宽度，输入框才会跟着对话框一起变宽，不然右边空一大片
+        ColumnConstraints c0 = new ColumnConstraints();
+        ColumnConstraints c1 = new ColumnConstraints();
+        c1.setHgrow(Priority.ALWAYS);
+        c1.setFillWidth(true);
+        grid.getColumnConstraints().addAll(c0, c1);
         grid.addRow(0, new Label("账户"), accountBox);
         grid.addRow(1, new Label("股票"), symbolBox);
         grid.addRow(2, new Label("方向"), sideBox);
         grid.addRow(3, new Label("价格"), priceField);
         grid.addRow(4, new Label("数量"), qtyField);
-        grid.add(errorLabel, 0, 5, 2, 1);
 
-        dialog.getDialogPane().setContent(grid);
+        VBox content = new VBox(10, grid, errorLabel);
+        content.setPrefWidth(492);
+        dialog.getDialogPane().setContent(content);
+        dialog.getDialogPane().setPrefWidth(548);
+        dialog.setResizable(true);
 
         // 点「提交」先跑一遍业务层：成功才关窗，失败留住输入并显示原因。
         // 用事件过滤器而不是 resultConverter，就是为了在校验失败时能拦下关闭动作。
+        //
+        // 注意：Result 必须通过 resultConverter 交出去。只在过滤器里调 setResult，
+        // JavaFX 关窗时还会拿按钮类型再覆盖一次（getResultConverter() 为 null 时
+        // 直接把 ButtonType 当结果），调用方拿到的是 ButtonType 而不是 SubmitResult。
+        final SubmitResult[] submitted = new SubmitResult[1];
         Button okButton = (Button) dialog.getDialogPane().lookupButton(okType);
         okButton.addEventFilter(ActionEvent.ACTION, event -> {
             errorLabel.setText("");
@@ -92,8 +113,8 @@ class OrderDialog {
                 BigDecimal price = new BigDecimal(priceField.getText().trim());
                 int quantity = Integer.parseInt(qtyField.getText().trim());
                 Side side = "买入".equals(sideBox.getValue()) ? Side.BUY : Side.SELL;
-                dialog.setResult(engine.submitOrder(accountBox.getValue(),
-                        symbolBox.getValue(), side, price, quantity));
+                submitted[0] = engine.submitOrder(accountBox.getValue(),
+                        symbolBox.getValue(), side, price, quantity);
             } catch (NumberFormatException e) {
                 event.consume();
                 errorLabel.setText("价格或数量格式不对，应该填数字，例如 175.00 和 100。");
@@ -102,6 +123,7 @@ class OrderDialog {
                 errorLabel.setText(e.getMessage());
             }
         });
+        dialog.setResultConverter(buttonType -> buttonType == okType ? submitted[0] : null);
 
         return dialog.showAndWait();
     }
